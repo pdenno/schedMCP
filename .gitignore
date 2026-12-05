@@ -28,6 +28,7 @@ pom.xml.asc
 .clj-kondo/taoensso
 .lsp/.cache
 resources/js
+examples/
 public/js
 js
 clj

@@ -49,16 +49,13 @@
   {:description "We make craft beer"
    :challenges ["Supply chain issues" "Quality control"]})
 
-(def mock-system-atom (atom {}))
-
 ;;; Tests for formulate-question tool
 
 (deftest formulate-question-tool-tests
-  (let [tool-config (sut/create-formulate-question-tool mock-system-atom)]
+  (let [tool-config {:tool-type :formulate-question}]
 
     (testing "tool creation"
-      (is (= :formulate-question (:tool-type tool-config)))
-      (is (= mock-system-atom (:system-atom tool-config))))
+      (is (= :formulate-question (:tool-type tool-config))))
 
     (testing "tool-name"
       (is (= "iviewr_formulate_question" (tool-system/tool-name tool-config))))
@@ -182,11 +179,10 @@
 ;;; Tests for interpret-response tool
 
 (deftest interpret-response-tool-tests
-  (let [tool-config (sut/create-interpret-response-tool mock-system-atom)]
+  (let [tool-config {:tool-type :interpret-response}]
 
     (testing "tool creation"
-      (is (= :interpret-response (:tool-type tool-config)))
-      (is (= mock-system-atom (:system-atom tool-config))))
+      (is (= :interpret-response (:tool-type tool-config))))
 
     (testing "tool-name"
       (is (= "iviewr_interpret_response" (tool-system/tool-name tool-config))))
@@ -288,7 +284,7 @@
 ;;; Tests for get-current-ds tool
 
 (deftest get-current-ds-tool-tests
-  (let [tool-config (sut/create-get-current-ds-tool mock-system-atom)]
+  (let [tool-config {:tool-type :get-current-ds}]
 
     (testing "tool creation"
       (is (= :get-current-ds (:tool-type tool-config))))
@@ -334,12 +330,10 @@
           (let [parsed (json/read-str (first (:result formatted)) :key-fn keyword)]
             (is (= "current-ds-status" (:message-type parsed)))))))))
 
-;;; Test for create-interviewer-tools
+;;; Test for tool-types
 
-(deftest create-interviewer-tools-test
-  (testing "creates all three interviewer tools"
-    (let [tools (sut/create-interviewer-tools mock-system-atom)]
-      (is (= 3 (count tools)))
-      (is (= #{:formulate-question :interpret-response :get-current-ds}
-             (set (map :tool-type tools))))
-      (is (every? #(= mock-system-atom (:system-atom %)) tools)))))
+(deftest tool-types-test
+  (testing "lists all three interviewer tools"
+    (is (= 3 (count sut/tool-types)))
+    (is (= #{:formulate-question :interpret-response :get-current-ds}
+           (set sut/tool-types)))))

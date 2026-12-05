@@ -141,6 +141,10 @@ The system now correctly:
 
 ### 5. "Phase 2.6" Tasks: Using clojure-mcp in sched-mcp
 
+> **Superseded (2026-12-05):** clojure-mcp has been removed. The MCP server is now adapted from `examples/sched6`
+> (`mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`; Java MCP SDK 2.0.0; Streamable HTTP by default, STDIO via the `:stdio` alias).
+> The dev-only `dev_eval` tool (`env/tools/develop/eval_tool.clj`) replaces `clojure_eval`. The notes below are historical.
+
 #### Completed (2025-09-28):
 - ✅ **Fixed integration issues between schedMCP and clojure-mcp:**
   - Corrected path casing issues in mcp_core.clj (schedMCP → schedMCP)

@@ -2,6 +2,7 @@
   "Do lowest level configuration (logging, etc.) used by both the server and app."
   (:require
    [bling.core :as bling :refer [bling print-bling]] ; print-pling is used (clj)!
+   [clojure.edn :as edn]
    [clojure.pprint :refer [pprint]]
    [clojure.string :as str]
    [taoensso.telemere.tools-logging :as tel-log]
@@ -10,6 +11,21 @@
    [taoensso.timbre :as timbre])) ; To stop pesky datahike :debug messages.
 
 (def ^:diag diag (atom nil))
+
+(defn read-config
+  "Return the map in ./config.edn, or {} if there is none."
+  []
+  (try (or (not-empty (-> "config.edn" slurp edn/read-string)) {})
+       (catch java.io.FileNotFoundException _e {})))
+
+(defn mcp-transport
+  "Resolve the MCP transport keyword, :stdio or :streamable. JVM property sched-mcp.transport wins over
+   config.edn's :mcp-transport (else :streamable), so a launch (the :stdio alias / bin/mcp-wrapper.sh) can force
+   :stdio without editing config.edn."
+  []
+  (or (some-> (System/getProperty "sched-mcp.transport") keyword)
+      (:mcp-transport (read-config))
+      :streamable))
 
 (defn now [] (new java.util.Date))
 

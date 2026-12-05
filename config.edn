@@ -1,1 +1,7 @@
-{:scratch-pad-load true}
+{:mcp-port 8090
+ ;; Interface the Streamable HTTP MCP server listens on. Nothing it serves is authenticated, so keep it loopback.
+ ;; The environment variable SCHED_MCP_HOST overrides this.
+ :mcp-host "127.0.0.1"
+ ;; :streamable (HTTP at http://localhost:<mcp-port>/mcp) or :stdio.
+ ;; The :stdio deps alias forces :stdio via -Dsched-mcp.transport (see sched-mcp.util/mcp-transport).
+ :mcp-transport :streamable}

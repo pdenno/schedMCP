@@ -2,6 +2,9 @@
   "Orchestrator tools for managing Discovery Schema flow"
   (:require
    [clojure.data.json :as json]
+   [mount.core :refer [defstate]]
+   [sched-mcp.mcp-core :as mcore]
+   [sched-mcp.mcp-util :as mutil]
    [sched-mcp.tool-system :as tool-system]
    [sched-mcp.project-db :as pdb]
    [sched-mcp.system-db :as sdb]
@@ -9,31 +12,10 @@
    [datahike.api :as d]
    [sched-mcp.sutil :refer [connect-atm]])) ; <================================================= FIX THIS
 
-;;; Tool configurations
-
-(defn create-get-next-ds-tool
-  "Creates the tool for recommending next DS"
-  [system-atom]
-  {:tool-type :get-next-ds
-   :system-atom system-atom})
-
-(defn create-start-ds-pursuit-tool
-  "Creates the tool for starting DS pursuit"
-  [system-atom]
-  {:tool-type :start-ds-pursuit
-   :system-atom system-atom})
-
-(defn create-complete-ds-tool
-  "Creates the tool for completing DS"
-  [system-atom]
-  {:tool-type :complete-ds
-   :system-atom system-atom})
-
-(defn create-get-progress-tool
-  "Creates the tool for getting overall interview progress"
-  [system-atom]
-  {:tool-type :get-progress
-   :system-atom system-atom})
+;;; Tools are configured by maps {:tool-type <kw>}; the multimethods of sched-mcp.tool-system dispatch on :tool-type.
+(def tool-types
+  "The orchestrator tools, registered by the orch-tools defstate below."
+  [:get-next-ds :start-ds-pursuit :complete-ds :get-progress])
 
 ;;; Get Next DS Tool
 
@@ -54,7 +36,7 @@
    :required ["project_id" "conversation_id"]})
 
 (defmethod tool-system/execute-tool :get-next-ds
-  [{:keys [_system-atom]} {:keys [project-id conversation-id]}]
+  [_tool-config {:keys [project-id conversation-id]}]
   (try
     (let [pid (keyword project-id)
           cid (keyword conversation-id)
@@ -133,7 +115,7 @@
    :required ["project_id" "conversation_id" "ds_id"]})
 
 (defmethod tool-system/execute-tool :start-ds-pursuit
-  [{:keys [_system-atom]} {:keys [project-id conversation-id ds-id budget]}]
+  [_tool-config {:keys [project-id conversation-id ds-id budget]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
         ds-id-kw (keyword ds-id)
@@ -185,7 +167,7 @@
    :required ["project_id" "conversation_id"]})
 
 (defmethod tool-system/execute-tool :complete-ds
-  [{:keys [_system-atom]} {:keys [project-id conversation-id final-notes]}]
+  [_tool-config {:keys [project-id conversation-id final-notes]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
         conn (connect-atm pid)
@@ -226,7 +208,7 @@
    :required ["project_id"]})
 
 (defmethod tool-system/execute-tool :get-progress
-  [{:keys [_system-atom]} {:keys [project-id]}]
+  [_tool-config {:keys [project-id]}]
   (try
     (let [pid (keyword project-id)
           progress (pdb/get-interview-progress pid)]
@@ -313,12 +295,7 @@
                       result))]
      :error false}))
 
-;;; Helper to create all orchestrator tools
-
-(defn create-orchestrator-tools
-  "Create all orchestrator tools with shared system atom"
-  [system-atom]
-  [(create-get-next-ds-tool system-atom)
-   (create-start-ds-pursuit-tool system-atom)
-   (create-complete-ds-tool system-atom)
-   (create-get-progress-tool system-atom)])
+;;; Registration with the MCP server (see sched-mcp.mcp-util/load-components!)
+(defstate orch-tools
+  :start (mutil/add-tools @mcore/mcp-server-atm tool-types)
+  :stop (mutil/remove-tools @mcore/mcp-server-atm tool-types))

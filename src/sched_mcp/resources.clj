@@ -3,8 +3,10 @@
    Provides access to project documentation and dynamic project information."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
-            [sched-mcp.config :as config]
-            [sched-mcp.file-content :as file-content]))
+            [mount.core :refer [defstate]]
+            [sched-mcp.file-content :as file-content]
+            [sched-mcp.mcp-core :as mcore]
+            [sched-mcp.mcp-util :as mutil]))
 
 (defn read-file
   "Read a file and return its contents as a string.
@@ -101,57 +103,12 @@
                         :description "Clojure code style guidelines and best practices for LLM-generated code in the schedMCP project"
                         :file-path "LLM_CODE_STYLE.md"}})
 
-(defn create-dynamic-project-info
-  "Creates a dynamic resource containing Clojure project information.
-   Uses clojure_inspect_project tool if available via nREPL."
-  [nrepl-client-atom]
-  (try
-    (require '[clojure-mcp.tools.project.core :as project])
-    (let [{:keys [outputs error]} ((resolve 'project/inspect-project) nrepl-client-atom)]
-      (when-not error
-        (create-string-resource
-         "custom://project-info"
-         "Clojure Project Info"
-         "Information about the schedMCP Clojure project structure, REPL environment, dependencies, and available namespaces"
-         "text/markdown"
-         outputs)))
-    (catch Exception e
-      ;; If project inspection fails, return nil (no resource)
-      nil)))
-
 (defn make-resources
-  "Creates all resources for the MCP server, combining defaults with configuration.
-   Config resources can override defaults by using the same name."
-  [nrepl-client-atom]
-  (let [;; Get working directory - fallback to hardcoded if config not available
-        working-dir (try
-                      (config/get-nrepl-user-dir @nrepl-client-atom)
-                      (catch Exception _
-                        "/home/pdenno/Documents/git/schedMCP"))
+  "Creates all resources for the MCP server from default-resources.
+   Relative file paths are resolved against the working directory (user.dir)."
+  []
+  (vec (create-resources-from-config default-resources (System/getProperty "user.dir"))))
 
-        ;; Create default resources
-        default-resources-list (create-resources-from-config
-                                default-resources
-                                working-dir)
-
-        ;; Get configured resources from config (if any)
-        config-resources (try
-                           (config/get-resources @nrepl-client-atom)
-                           (catch Exception _ nil))
-        config-resources-list (when config-resources
-                                (create-resources-from-config
-                                 config-resources
-                                 working-dir))
-
-        ;; Merge resources, with config overriding defaults by name
-        all-resources (if config-resources-list
-                        (let [config-names (set (map :name config-resources-list))
-                              filtered-defaults (remove #(contains? config-names (:name %))
-                                                        default-resources-list)]
-                          (concat filtered-defaults config-resources-list))
-                        default-resources-list)
-
-        ;; Add dynamic project-info resource
-        project-info-resource (create-dynamic-project-info nrepl-client-atom)]
-
-    (keep identity (conj (vec all-resources) project-info-resource))))
+(defstate all-resources
+  :start (mutil/add-resources @mcore/mcp-server-atm (make-resources))
+  :stop (mutil/remove-resources @mcore/mcp-server-atm (make-resources)))

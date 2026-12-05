@@ -20,17 +20,18 @@ schedMCP is a Model Context Protocol (MCP) implementation of schedulingTBD's Dis
 ## Checking Running Status
 1. Evaluate `env/dev/develop/repl.clj` so that we can both use the same namespace aliases.
 2. Execute `(develop.repl/ns-setup!)` for the same reason.
-3. Check that `(sutil/mcp-loop-running?)` returns true. If not, run `(mount/start)`.
+3. Check that `@mcore/mcp-server-atm` is non-nil. If not, run `(user/start)`.
 
 ### Known Issues (if MCP tools aren't available):
 - The MCP server runs in the REPL but Claude Desktop might not be connected to it.
-- Check if the `start_surrogate_expert` tool is available.
+- Check if the `sur_start_expert` tool is available.
 
 ## Project Structure
 
 ### Living Documents (in `/docs/`)
 These documents evolve as the project develops:
-- `new-development-plan.md` - Current architecture and implementation plans
+- `development-plan.md` - Current architecture and implementation plans
+- `current-state.md` - Description of what is currently implemented
 - `development-guidelines.md` - Coding standards and practices
 - Other design documents as needed
 
@@ -40,9 +41,9 @@ These documents evolve as the project develops:
 
 ## Getting Started
 
-1. Review the current state in `/docs/mcp-discovery-schema-design.md`
-2. Check known issues and bugs in the design document
+1. Review the current state in `/docs/current-state.md` and plans in `/docs/development-plan.md`
+2. Check known issues and bugs in those documents
 3. Look at Discovery Schema examples in `examples/schedulingTBD/`
-4. Follow patterns in `examples/clojure-mcp/` for MCP tool implementation
+4. Follow patterns in `src/sched_mcp/tools/` (adapted from `examples/sched6/`) for MCP tool implementation
 
 This project is actively evolving. Always check the living documents in `/docs/` for the most current information.

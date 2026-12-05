@@ -8,8 +8,8 @@
    [expound.alpha :as expound]
    [lambdaisland.classpath.watch-deps :as watch-deps] ; hot loading for deps.
    [mount.core :as mount]
-   [sched-mcp.tools.iviewr-tools :as itools]
    [sched-mcp.mcp-core] ; for mount
+   [sched-mcp.mcp-util :as mutil]
    [sched-mcp.util :refer [log!]]
    [taoensso.telemere :as tel]))
 
@@ -28,6 +28,8 @@
   "Start the schedMCP system for development"
   []
   (mount/start)
+  (mutil/load-components!) ; Register the tools and resources with the MCP server.
+  (mount/start (requiring-resolve 'develop.eval-tool/dev-eval-tool)) ; dev-only dev_eval MCP tool
   :started)
 
 (defn stop
@@ -41,19 +43,3 @@
   []
   (stop)
   (refresh :after 'user/start))
-
-;; Helpful development functions
-(defn ^:diag test-interview-start
-  "Test starting an interview directly"
-  []
-  (require '[sched-mcp.tools.interview :as tools])
-  (let [tool-fn (:tool-fn itools/start-interview-tool-spec)]
-    (tool-fn {:project_name "REPL Test Brewery"
-              :domain "food-processing"})))
-
-(defn ^:diag test-get-context
-  "Test getting interview context"
-  [project-id]
-  (require '[sched-mcp.tools.interview :as tools])
-  (let [tool-fn (:tool-fn itools/get-interview-context-tool-spec)]
-    (tool-fn {:project_id project-id})))

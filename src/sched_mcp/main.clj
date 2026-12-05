@@ -4,6 +4,7 @@
    [mount.core :as mount]
    [promesa.core :as p]
    [sched-mcp.mcp-core :as mcore]
+   [sched-mcp.mcp-util :as mutil]
    [sched-mcp.util :refer [alog! log! now]]))
 
 (defonce server-port
@@ -27,16 +28,17 @@
   (if (claim-port)
     (try
       (mount/start) ;; Start all components, including the MCP server.
+      (mutil/load-components!) ;; Register tools and resources with the server.
       (p/await mcore/server-promise)
 
       (catch Exception e
         (log! :error (str "***Failed to start server: " (.getMessage e)))
         (.printStackTrace e)
-        (mount/stop #'sched-mcp.mcp-core/mcp-core-server)
+        (mount/stop #'sched-mcp.mcp-core/mcp-server)
         (System/exit 1))
       (finally
         (log! :info "Exiting: Executing finally on main.")
-        (mount/stop #'sched-mcp.mcp-core/mcp-core-server)
+        (mount/stop #'sched-mcp.mcp-core/mcp-server)
         (System/exit 0)))
     (do
       (alog! "Another instance is already running. Exiting.")

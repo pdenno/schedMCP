@@ -7,7 +7,7 @@ This document outlines the development practices, architectural decisions, and c
 ## Dependencies
 
 ### Specific Guidelines
-- **Do not add clojure-mcp as a dependency** - While we borrow design patterns and code structures from `examples/clojure-mcp`, we maintain independence by copying and adapting rather than referencing
+- **Do not add clojure-mcp as a dependency** - The MCP server code is adapted from `examples/sched6` (which itself borrowed from clojure-mcp); we copy and adapt rather than reference
 - When borrowing code, add attribution comments:
   ```clojure
   ;; Adapted from clojure-mcp.tool-system

@@ -4,33 +4,20 @@
   (:require
    [clojure.string :as str]
    [clojure.data.json :as json]
+   [mount.core :refer [defstate]]
    [sched-mcp.llm :as llm]
+   [sched-mcp.mcp-core :as mcore]
+   [sched-mcp.mcp-util :as mutil]
    [sched-mcp.project-db :as pdb]
    [sched-mcp.system-db :as sdb]
    [sched-mcp.tools.orch.ds-util :as dsu]
    [sched-mcp.tool-system :as tool-system]
    [sched-mcp.util :refer [alog! log!]]))
 
-;;; system-atom here is something that has :pid and :cid for conversation.
-
-;;; Tool configurations
-(defn create-formulate-question-tool
-  "Creates the tool for formulating interview questions"
-  [system-atom]
-  {:tool-type :formulate-question
-   :system-atom system-atom})
-
-(defn create-interpret-response-tool
-  "Creates the tool for interpreting responses into SCRs"
-  [system-atom]
-  {:tool-type :interpret-response
-   :system-atom system-atom})
-
-(defn create-get-current-ds-tool
-  "Creates the tool for getting current DS and ASCR"
-  [system-atom]
-  {:tool-type :get-current-ds
-   :system-atom system-atom})
+;;; Tools are configured by maps {:tool-type <kw>}; the multimethods of sched-mcp.tool-system dispatch on :tool-type.
+(def tool-types
+  "The interviewer tools, registered by the iviewr-tools defstate below."
+  [:formulate-question :interpret-response :get-current-ds])
 
 ;;; Formulate Question Tool
 
@@ -168,7 +155,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                          :answer :question-asked]))
 
 (defmethod tool-system/execute-tool :interpret-response
-  [{:keys [_system-atom]} {:keys [project-id conversation-id ds-id answer question-asked question-id]}]
+  [_tool-config {:keys [project-id conversation-id ds-id answer question-asked question-id]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
         ds-id (keyword ds-id)
@@ -336,7 +323,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
   (tool-system/validate-required-params inputs [:project-id :conversation-id]))
 
 (defmethod tool-system/execute-tool :get-current-ds
-  [{:keys [_system-atom]} {:keys [project-id conversation-id]}]
+  [_tool-config {:keys [project-id conversation-id]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
         ds-id (pdb/get-current-DS pid cid)
@@ -409,11 +396,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
     {:result [(json/write-str result)]
      :error false}))
 
-;;; Helper to create all interviewer tools
-
-(defn create-interviewer-tools
-  "Create all interviewer tools with shared system atom"
-  [system-atom]
-  [(create-formulate-question-tool system-atom)
-   (create-interpret-response-tool system-atom)
-   (create-get-current-ds-tool system-atom)])
+;;; Registration with the MCP server (see sched-mcp.mcp-util/load-components!)
+(defstate iviewr-tools
+  :start (mutil/add-tools @mcore/mcp-server-atm tool-types)
+  :stop (mutil/remove-tools @mcore/mcp-server-atm tool-types))

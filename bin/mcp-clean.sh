@@ -5,12 +5,12 @@
 
 # Set environment variables
 export HOME="${HOME:-/home/pdenno}"
-export SCHEDULING_TBD_DB="${SCHEDULING_TBD_DB:-/opt/scheduling}"
+export SCHED_MCP_DB="${SCHED_MCP_DB:-/opt/scheduling}"
 
 # Create directories silently (redirect to stderr)
 mkdir -p "$HOME/.clojure" 2>&1
-mkdir -p "$SCHEDULING_TBD_DB/projects" 2>&1
-mkdir -p "$SCHEDULING_TBD_DB/system" 2>&1
+mkdir -p "$SCHED_MCP_DB/projects" 2>&1
+mkdir -p "$SCHED_MCP_DB/system" 2>&1
 mkdir -p "$(dirname "$0")/../logs" 2>&1
 
 # Change to project directory

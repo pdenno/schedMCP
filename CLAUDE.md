@@ -11,9 +11,9 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
 ## Starting up
 - The system, including its MCP loop, is probably running when you join. If you
   To check that things are as they should be:
-  1. `clojure_eval` (an MCP tool) the sexp `(develop.repl/ns-setup!)`; That will allow you to use the same NS aliases that I typically use.
-  2. `clojure_eval` the sexp `(sutil/connect-atm :system)`; it should return a connection object, such as `#<Connection@1840adbd: #datahike/DB {:max-tx 536870914 :max-eid 10}>`, and
-  3. `clojure_eval` the sexp `(->> reg/tool-specs (mapv :name))`, it should return a vector of (currently 11) tool names.
+  1. `dev_eval` (an MCP tool) the sexp `(develop.repl/ns-setup!)`; That will allow you to use the same NS aliases that I typically use.
+  2. `dev_eval` the sexp `(sutil/connect-atm :system)`; it should return a connection object, such as `#<Connection@1840adbd: #datahike/DB {:max-tx 536870914 :max-eid 10}>`, and
+  3. `dev_eval` the sexp `(sort (:tools @mutil/mcp-components-atm))`, it should return (currently 9) schedMCP tool names.
 
 ## Coding Rules
 
@@ -24,11 +24,11 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
 - **File naming**: Filenames should be unique within the project, the exception being core.clj which can occur in each MCP tool directory.
 - **Namespace aliases**: These should be short and `itools` not `interviewer-tools`. The same alias should be used in all files.
 - **Some specific variables**:
-      `pid` should be the only variable name used to refer to a project ID. Its value is a keyword.
-      `cid` should be the only variable name used to refer to a conversation ID. Its value is a keyword in #{:process :data :resources :optimality}.
+	  `pid` should be the only variable name used to refer to a project ID. Its value is a keyword.
+	  `cid` should be the only variable name used to refer to a conversation ID. Its value is a keyword in #{:process :data :resources :optimality}.
 
 ### When demonstrating code to the user:
-- **Avoid writing files of 'hacks' for demonstration** - If, for example, a function is needed that is not intended to become part of the system, enter it directly into the environment using clojure_eval, or,
+- **Avoid writing files of 'hacks' for demonstration** - If, for example, a function is needed that is not intended to become part of the system, enter it directly into the environment using dev_eval, or,
    if you must, write it in a file in the `src/tmp_scratch` directory.
 - Whenever you do create such functions or data that is not intended to be part of the system but is used soley for demo, tell the user you are doing that.
 
@@ -57,8 +57,8 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
   ```clojure
   ;; Preserve this spacing pattern
   (cond
-      (test-1)                     1
-      (much-longer-test)           2)
+	  (test-1)                     1
+	  (much-longer-test)           2)
 
   ;; Don't collapse to single spaces
   ```
@@ -69,9 +69,10 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
 
 ## schedMCP Design Decisions
 
-### Independence from clojure-mcp
-- We DO NOT `require` (the Clojure namespace form) clojure-mcp namespace in the `ns` form.
- Instead, we `require` and `resolve` in functions that are only called if the configuration intends to run clojure-mcp (the MCP-based programming assistant).
+### MCP server
+- The MCP server code (`mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`) is adapted from `examples/sched6`; it uses Java MCP SDK 2.0.0.
+- Tools are registered by a mount `defstate` in each tool namespace, listed in `mutil/mcp-components`. After restarting `#'sched-mcp.mcp-core/mcp-server`, run `(mutil/load-components!)`.
+- `dev_eval` (in `env/tools`) is dev-only arbitrary code execution; never wire it into `src`.
 
 ---
 *Keep this file under 120 lines for quick loading. Last updated: $(date)*

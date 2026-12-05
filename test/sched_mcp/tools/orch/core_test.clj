@@ -50,16 +50,13 @@
   {:description "We make craft beer"
    :challenges ["Supply chain" "Quality control"]})
 
-(def mock-system-atom (atom {}))
-
 ;;; Tests for get-next-ds tool
 
 (deftest get-next-ds-tool-tests
-  (let [tool-config (sut/create-get-next-ds-tool mock-system-atom)]
+  (let [tool-config {:tool-type :get-next-ds}]
 
     (testing "tool creation"
-      (is (= :get-next-ds (:tool-type tool-config)))
-      (is (= mock-system-atom (:system-atom tool-config))))
+      (is (= :get-next-ds (:tool-type tool-config))))
 
     (testing "tool-name"
       (is (= "orch_get_next_ds" (tool-system/tool-name tool-config))))
@@ -131,7 +128,7 @@
 ;;; Tests for start-ds-pursuit tool
 
 (deftest start-ds-pursuit-tool-tests
-  (let [tool-config (sut/create-start-ds-pursuit-tool mock-system-atom)]
+  (let [tool-config {:tool-type :start-ds-pursuit}]
 
     (testing "tool creation"
       (is (= :start-ds-pursuit (:tool-type tool-config))))
@@ -210,7 +207,7 @@
 ;;; Tests for complete-ds tool
 
 (deftest complete-ds-tool-tests
-  (let [tool-config (sut/create-complete-ds-tool mock-system-atom)]
+  (let [tool-config {:tool-type :complete-ds}]
 
     (testing "tool creation"
       (is (= :complete-ds (:tool-type tool-config))))
@@ -272,7 +269,7 @@
 ;;; Tests for get-progress tool
 
 (deftest get-progress-tool-tests
-  (let [tool-config (sut/create-get-progress-tool mock-system-atom)]
+  (let [tool-config {:tool-type :get-progress}]
 
     (testing "tool creation"
       (is (= :get-progress (:tool-type tool-config))))
@@ -326,12 +323,10 @@
           (is (true? (:error formatted)))
           (is (re-find #"Progress failed" (first (:result formatted)))))))))
 
-;;; Test for create-orchestrator-tools
+;;; Test for tool-types
 
-(deftest create-orchestrator-tools-test
-  (testing "creates all four orchestrator tools"
-    (let [tools (sut/create-orchestrator-tools mock-system-atom)]
-      (is (= 4 (count tools)))
-      (is (= #{:get-next-ds :start-ds-pursuit :complete-ds :get-progress}
-             (set (map :tool-type tools))))
-      (is (every? #(= mock-system-atom (:system-atom %)) tools)))))
+(deftest tool-types-test
+  (testing "lists all four orchestrator tools"
+    (is (= 4 (count sut/tool-types)))
+    (is (= #{:get-next-ds :start-ds-pursuit :complete-ds :get-progress}
+           (set sut/tool-types)))))

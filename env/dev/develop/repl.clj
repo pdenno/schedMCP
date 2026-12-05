@@ -37,6 +37,7 @@ dutil/learn-schema!
    ;;'dssch  'sched-mcp.ds-schema
 
    'mcore  'sched-mcp.mcp-core
+   'mutil  'sched-mcp.mcp-util
    'sur    'sched-mcp.surrogate
    'sutil  'sched-mcp.sutil
    'schema 'sched-mcp.schema
@@ -44,7 +45,6 @@ dutil/learn-schema!
    ;;'iview  'sched-mcp.tools.interview
    'orch   'sched-mcp.tools.orch.core
    'dsu    'sched-mcp.tools.orch.ds-util
-   'itools 'sched-mcp.tools.iviewr-tools
    'orm    'sched-mcp.tools.iviewr.domain.data.orm
    ;;'reg    'sched-mcp.tools.registry
    'surt   'sched-mcp.tools.surrogate

@@ -1,35 +1,32 @@
 # schedMCP - Manufacturing Scheduling Interview System
 
 schedMCP is an MCP (Model Context Protocol) server that conducts structured interviews of users to understand the manufacturing scheduling challenges they face and help build MiniZinc scheduling solutions based on those interviews.
-It is both a research prototype to study human/AI teaming and (we hope) something that is directly useful to small and medium-sized manufacturers to help them build production scheduling systems for their operatoins.
+It is both a research prototype to study human/AI teaming and (we hope) something that is directly useful to small and medium-sized manufacturers to help them build production scheduling systems for their operations.
 
 ## Overview
 
 This project reimplements the core interview functionality from schedulingTBD as an MCP server, allowing AI assistants like Claude to conduct scheduling interviews through a structured tool interface.
-Its implementation-- currently under development --borrows ideas and code from [clojure-mcp](https://github.com/bhauman/clojure-mcp)
-schedulingTBD can be found in `examples/schedulingTBD` and a snapshot of clojure-mcp can be found at `examples/clojure-mcp`.
+Its MCP server implementation (`mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`) is adapted from the sched6 project, a snapshot of which can be found at `examples/sched6`.
+schedulingTBD can be found in `examples/schedulingTBD`.
 
 ## Architecture
 
 Discussion here is limited to discussion of the elements involved in interviewing.
 When the system is complete, the additional capabilities of generating MiniZinc and mentoring of users will be discussed.
 
-`Interviewing` is the term we use to describe the
-
-
-
+`Interviewing` is the term we use to describe the process by which the orchestrator, interviewer, and interviewees (humans or AI surrogates) collaborate to elicit a description of the interviewees' scheduling problem.
+The products of interviewing are stored in the project database (see below).
 
 ### Databases
 - `src/sched-mcp/schema.clj` - Datahike (graph DB) schema for the system and project DBs
 - `src/sched-mcp/project-db.clj` - functions to create and manage project databases. A project database is created for each of what interviewees view as a human/AI teaming project to build a scheduling system.
 - `src/sched-mcp/system-db.clj` - functions to maintain knowledge of projects (active, soft deleted, or archived), and other shared data objects such as discovery schema.
 
-The system uses an orchestrator-driven approach that dynamically selects appropriate Discovery Schemas based on the current state of knowledge. Key MCP tools:
-
+The system uses an orchestrator-driven approach that dynamically selects appropriate Discovery Schemas based on the current state of knowledge. The MCP tools that implement this are described in the next section.
 
 ### MCP Tools, Prompts, and Resources (Components)
 
-See `PROJECT_SUMMARY.md` for discriptions of MCP components
+See `PROJECT_SUMMARY.md` for descriptions of MCP components
 
 ## Prerequisites
 
@@ -49,27 +46,33 @@ See `PROJECT_SUMMARY.md` for discriptions of MCP components
    cd schedMCP
    ```
 
-2. Create database directories:
-   ```bash
-   mkdir -p $SCHEDULING_TBD_DB/projects
-   mkdir -p $SCHEDULING_TBD_DB/system
-   ```
+2. Set `SCHED_MCP_DB` (see Prerequisites). The `system` and `projects` subdirectories are created automatically on startup
+   (when running under nREPL, `./test/dbs` is used instead).
 
 ## Running the Server
 
-### Standalone Mode
+The server supports two MCP transports, chosen by `:mcp-transport` in `config.edn` (or the JVM property `sched-mcp.transport`):
+- `:streamable` (the default) - Streamable HTTP at `http://localhost:8090/mcp` (port and host set by `:mcp-port` and `:mcp-host` in `config.edn`).
+- `:stdio` - for clients such as Claude Desktop that launch the server as a subprocess.
+
+### Standalone Mode (Streamable HTTP)
 ```bash
 clojure -M -m sched-mcp.main
 ```
 
-### Development Mode (with REPL)
+### Development Mode (with REPL, Streamable HTTP)
 ```clojure
-;; Start a REPL
+;; Start a REPL (nREPL on port 7888; or C-c M-j in emacs)
 clojure -M:dev
 
 ;; In the REPL
-(user/start)  ; This will start mount components and the server
+(user/start)  ; Starts mount components and the MCP server, then registers tools and resources (including dev_eval).
 ```
+Then connect an MCP client, for example Claude Code: `claude mcp add --transport http schedmcp http://localhost:8090/mcp`
+
+### STDIO Mode
+`bin/mcp-wrapper.sh` runs `clojure -M:stdio -m sched-mcp.stdio-main`. That starts the server with the STDIO transport, registers the dev-only `dev_eval` tool,
+and starts nREPL on port 7888 so that you can cider-connect to the running system.
 
 ## Configuring Claude Desktop
 
@@ -84,8 +87,7 @@ Add to your Claude Desktop configuration file:
     "schedmcp": {
       "command": "<PATH TO schedMCP>/bin/mcp-wrapper.sh",
       "env": {
-        "SCHED_MCP_DB": "./test/dbs/",
-        "MCP_MODE": "true"
+        "SCHED_MCP_DB": "<PATH TO schedMCP>/test/dbs/"
       }
     }
   }
@@ -127,7 +129,7 @@ The interview participates by:
 - **Generating Questions** - Using LLMs to create natural, contextual questions
 - **Interpreting Responses** - Extracting structured data, each a Schema-Conforming Response (SCRs), from conversational answers from the surrogate or human.
 
-#### Intervieweees
+#### Interviewees
 The surrogate or humans participate by:
 - **Answering Questions** - questions posed by the interviewer. Questions and responses can sometimes be posed using tables, rather than just unformated text.
 The surrogate experts should aim to provide a coherent description of the company's operations and production challenges it faces, just as you would expect from humans.
@@ -145,21 +147,30 @@ The system includes various Discovery Schemas for different aspects:
 ```
 schedMCP/
 ├── src/sched_mcp/
+│   ├── main.clj          # Standalone entry point
+│   ├── mcp_core.clj      # MCP server lifecycle (mount) and transport selection
+│   ├── mcp_http.clj      # Streamable HTTP transport on embedded Jetty
+│   ├── mcp_util.clj      # Adapters to the Java MCP SDK; registry of tools, resources, prompts
+│   ├── resources.clj     # MCP resources (project documents)
+│   ├── tool_system.clj   # Multimethods defining the tool interface
 │   ├── schema.clj        # Schema for the project and system DBs
 │   ├── project_db.clj    # Functions to manage the project DBs.
-│   ├── mcp_core.clj      # MCP server entry point
+│   ├── system_db.clj     # Functions to manage the system DB.
 │   ├── sutil.clj         # Shared utilities
+│   ├── llm.clj           # LLM access
 │   ├── interview.clj     # Interview management
 │   ├── surrogate.clj     # Domain expert simulation
 │   └── tools/
-│       ├── registry.clj  # Central tool registry
-│       ├── iviewr/       # Interviewer tools
-│       ├── iviewr/domain # Discovery schema for process, data, resources, and optimality.
-│       ├── orch/         # Orchestration tools
-│       └── surrogate.clj # Surrogate expert tools
+│       ├── iviewr/            # Interviewer tools (core.clj) and Discovery Schema support
+│       ├── iviewr/domain/     # Discovery Schemas for process and data
+│       ├── iviewr_tools.clj   # Older interview tools (not currently registered)
+│       ├── orch/              # Orchestration tools
+│       └── surrogate.clj      # Surrogate expert tools
+├── env/dev/              # Development: user.clj, develop.repl (namespace aliases)
+├── env/tools/            # dev_eval MCP tool and sched-mcp.stdio-main
+├── test/                 # Unit tests, each named by the `src` it supports.
 ├── deps.edn              # Dependencies (libraries used)
 └── README.md             # This file
-├── test/                 # Unit tests, each named by the `src` it supports.
 ```
 
 ## Development
@@ -202,7 +213,7 @@ You can test individual tools in the REPL:
 ## Troubleshooting
 
 ### Database Connection Issues
-- Ensure `SCHEDULING_TBD_DB` is set and the directory exists
+- Ensure `SCHED_MCP_DB` is set and the directory exists
 - Check write permissions on the database directory
 
 ### MCP Connection Issues
@@ -212,7 +223,7 @@ You can test individual tools in the REPL:
 
 ### Interview State Issues
 - Each project maintains its own database
-- Use `get_interview_context` to check current state
+- Use `sys_get_current_ds` and `orch_get_progress` to check current state
 - Projects persist between server restarts
 
 ## Future Enhancements
