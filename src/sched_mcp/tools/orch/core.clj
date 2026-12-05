@@ -35,6 +35,9 @@
                 :conversation_id tool-system/conversation-id-schema}
    :required ["project_id" "conversation_id"]})
 
+(defmethod tool-system/validate-inputs :get-next-ds [_ inputs]
+  (tool-system/validate-required-params inputs [:project-id :conversation-id]))
+
 (defmethod tool-system/execute-tool :get-next-ds
   [_tool-config {:keys [project-id conversation-id]}]
   (try
@@ -114,6 +117,9 @@
                          :description "Question budget (optional, default 10)"}}
    :required ["project_id" "conversation_id" "ds_id"]})
 
+(defmethod tool-system/validate-inputs :start-ds-pursuit [_ inputs]
+  (tool-system/validate-required-params inputs [:project-id :conversation-id :ds-id]))
+
 (defmethod tool-system/execute-tool :start-ds-pursuit
   [_tool-config {:keys [project-id conversation-id ds-id budget]}]
   (let [pid (keyword project-id)
@@ -166,11 +172,13 @@
                               :description "Completion notes"}}
    :required ["project_id" "conversation_id"]})
 
+(defmethod tool-system/validate-inputs :complete-ds [_ inputs]
+  (tool-system/validate-required-params inputs [:project-id :conversation-id]))
+
 (defmethod tool-system/execute-tool :complete-ds
   [_tool-config {:keys [project-id conversation-id final-notes]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
-        conn (connect-atm pid)
         ;; Get the active DS from conversation
         active-ds (pdb/get-active-DS-id pid cid)]
     (alog! (str "orch_complete_ds " pid " " cid))
@@ -180,12 +188,8 @@
             ascr (pdb/get-ASCR pid active-ds)]
         ;; Mark ASCR as complete
         (pdb/mark-ASCR-complete! pid active-ds)
-        ;; Add to completed DS list for the conversation
-        (d/transact conn [{:db/id [:conversation/id cid]
-                           :conversation/completed-ds active-ds}])
-        ;; Clear active DS
-        (d/transact conn [[:db/retract [:conversation/id cid]
-                           :conversation/active-DS-id]])
+        ;; Clear active DS. (Completion is recorded on the ASCR; get-next-ds derives completed DS from ASCRs.)
+        (pdb/clear-active-DS-id! pid cid)
         ;; Log final notes if provided
         (when final-notes
           (log! :info (str "DS completed with notes: " final-notes)))
@@ -206,6 +210,9 @@
   {:type "object"
    :properties {:project_id tool-system/project-id-schema}
    :required ["project_id"]})
+
+(defmethod tool-system/validate-inputs :get-progress [_ inputs]
+  (tool-system/validate-required-params inputs [:project-id]))
 
 (defmethod tool-system/execute-tool :get-progress
   [_tool-config {:keys [project-id]}]

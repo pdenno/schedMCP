@@ -297,7 +297,7 @@
         (is (= ["project_id" "conversation_id"] (:required schema)))))
 
     (testing "execute-tool with active DS"
-      (with-redefs [pdb/get-current-DS (constantly :process/warm-up)
+      (with-redefs [pdb/get-active-DS-id (constantly :process/warm-up)
                     pdb/get-ASCR (constantly {:ascr/completed? false
                                               :ascr/dstruct mock-ascr})]
 
@@ -310,7 +310,7 @@
           (is (= :incomplete (:pursuit_status result))))))
 
     (testing "execute-tool with no active DS"
-      (with-redefs [pdb/get-current-DS (constantly nil)
+      (with-redefs [pdb/get-active-DS-id (constantly nil)
                     pdb/get-ASCR (constantly nil)]
         (let [result (tool-system/execute-tool
                       tool-config

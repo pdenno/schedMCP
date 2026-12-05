@@ -35,12 +35,12 @@
   (tool-system/validate-required-params inputs [:domain]))
 
 (defmethod tool-system/execute-tool :sur-start-expert
-  [_ {:keys [domain company_name project_name]}]
+  [_ {:keys [domain company-name project-name]}]
   (try
     (let [result (sur/start-surrogate-interview
                   {:domain (keyword domain)
-                   :company-name company_name
-                   :project-name project_name})]
+                   :company-name company-name
+                   :project-name project-name})]
       {:status "success"
        :message (:message result)
        :project_id (:project-id result)
@@ -69,13 +69,13 @@
    :required ["project_id" "question"]})
 
 (defmethod tool-system/validate-inputs :sur-answer [_ inputs]
-  (tool-system/validate-required-params inputs [:project_id :question]))
+  (tool-system/validate-required-params inputs [:project-id :question]))
 
 (defmethod tool-system/execute-tool :sur-answer
-  [_ {:keys [project_id question]}]
+  [_ {:keys [project-id question]}]
   (try
     (let [result (sur/surrogate-answer-question
-                  {:project-id project_id
+                  {:project-id project-id
                    :question question})]
       (if (:error result)
         {:status "error"

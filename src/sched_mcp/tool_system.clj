@@ -37,6 +37,9 @@
    Dispatches on :tool-type in the tool-config."
   (fn [tool-config _inputs] (:tool-type tool-config)))
 
+(defmethod validate-inputs :default [_ inputs]
+  inputs)
+
 (defmulti execute-tool
   "Executes the tool with the validated inputs and returns the result.
    Dispatches on :tool-type in the tool-config."
@@ -82,6 +85,15 @@
   [m]
   (walk/keywordize-keys (convert-java-collections m)))
 
+(defn mcp-args->clj
+  "Convert the arguments of an MCP tool call (a map with string keys such as \"project_id\") to a map with
+   kebab-case keyword keys (:project-id), which is what validate-inputs and execute-tool receive.
+   Only top-level keys are converted; nested values are keywordized but otherwise left as sent."
+  [params]
+  (reduce-kv (fn [m k v] (assoc m (-> k name (str/replace "_" "-") keyword) v))
+             {}
+             (keywordize-keys-preserve-underscores params)))
+
 ;; Default implementation for registration-map
 (defmethod registration-map :default [tool-config]
   {:name (tool-name tool-config)
@@ -90,8 +102,8 @@
    :schema (tool-schema tool-config)
    :tool-fn (fn [_ params callback]
               (try
-                (let [keywordized-params (keywordize-keys-preserve-underscores params)
-                      validated (validate-inputs tool-config keywordized-params)
+                (let [clj-params (mcp-args->clj params)
+                      validated (validate-inputs tool-config clj-params)
                       result (execute-tool tool-config validated)
                       formatted (format-results tool-config result)]
                   (callback (:result formatted) (:error formatted)))

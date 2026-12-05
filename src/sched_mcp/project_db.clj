@@ -339,6 +339,14 @@
     (d/transact (connect-atm pid)
                 {:tx-data [{:db/id eid :conversation/active-DS-id ds-id}]})))
 
+(defn clear-active-DS-id!
+  "Retract :conversation/active-DS-id (if any) from the conversation."
+  [pid cid]
+  (when-let [ds-id (get-active-DS-id pid cid)]
+    (let [eid (conversation-exists? pid cid)]
+      (d/transact (connect-atm pid)
+                  {:tx-data [[:db/retract eid :conversation/active-DS-id ds-id]]}))))
+
 (defn get-interview-progress
   "Get overall interview progress across all DS"
   [pid]

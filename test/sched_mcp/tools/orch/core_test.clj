@@ -226,7 +226,7 @@
                     pdb/get-ASCR (constantly {:ascr/dstruct mock-ascr
                                               :ascr/completed? false})
                     pdb/mark-ASCR-complete! (constantly nil)
-                    d/transact (constantly nil)]
+                    pdb/clear-active-DS-id! (constantly nil)]
 
         (let [result (tool-system/execute-tool
                       tool-config

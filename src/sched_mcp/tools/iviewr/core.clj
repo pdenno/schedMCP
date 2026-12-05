@@ -326,7 +326,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
   [_tool-config {:keys [project-id conversation-id]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
-        ds-id (pdb/get-current-DS pid cid)
+        ds-id (pdb/get-active-DS-id pid cid)
         {:ascr/keys [completed? dstruct] :as ascr} (pdb/get-ASCR pid ds-id)]
     (alog! (str "sys_get_current_ds " pid " " cid " " ds-id))
     (if-not ds-id
