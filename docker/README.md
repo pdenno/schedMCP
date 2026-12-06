@@ -81,7 +81,7 @@ what people actually run.
 | `/app/logs` | Agent logs (volume `sched-mcp-logs`). Console logging goes to `docker compose logs`. |
 
 `.dockerignore` excludes `env/` (so the dev-only `dev_eval` tool never ships), `test/`, `dbs/`,
-`examples/`, `data/projects/` and `docker/.env`. On first start the engine creates a fresh system DB
+`examples/`, `data/projects/`, `docker/.env` and `data/briefs/arconic-massena.md` (a brief naming a real manufacturer; the other briefs ship). On first start the engine creates a fresh system DB
 and loads the Discovery Schemas into it.
 
 ## Ports

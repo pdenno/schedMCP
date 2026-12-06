@@ -1,0 +1,31 @@
+.git
+.gitignore
+.claude/
+.clojure-mcp/
+.clj-kondo/.cache
+.clj-kondo/imports
+.lsp/
+.cpcache/
+.nrepl-port
+dbs/
+test/dbs/
+logs/
+examples/
+target/
+classes/
+node_modules/
+docker/.env
+docker/openclaw-config/
+docker/handout/
+**/*~
+
+# Dev-only code. env/tools holds dev_eval (arbitrary code execution); it must never ship.
+env/
+test/
+src/tmp_scratch/
+
+# Project backups (data/projects/*.edn) are not needed to run, and may describe real manufacturers.
+data/projects/
+
+# Briefs naming real manufacturers stay out of the image.
+data/briefs/arconic-massena.md
