@@ -1,6 +1,7 @@
 (ns sched-mcp.surrogate
   "Surrogate expert agent implementation for automated interview testing"
   (:require
+   [clojure.java.io :as io]
    [clojure.string :as str]
    [datahike.api :as d]
    [sched-mcp.llm :as llm]
@@ -43,18 +44,87 @@
 
    table-handling-instructions))
 
+;;; Challenge briefs: a manufacturer's own description of its company and scheduling challenges
+;;; (data/briefs/*.md). A surrogate started from a brief takes its persona from the brief.
+(defn briefs-dir
+  "Directory containing challenge briefs: SCHED_MCP_BRIEF_DIR, else data/briefs."
+  []
+  (or (not-empty (System/getenv "SCHED_MCP_BRIEF_DIR")) "data/briefs"))
+
+(defn- brief-files
+  "Map of brief name (filename sans .md) to java.io.File."
+  []
+  (let [dir (io/file (briefs-dir))]
+    (into (sorted-map)
+          (for [f (.listFiles dir)
+                :let [fname (.getName f)]
+                :when (and (.isFile f) (str/ends-with? fname ".md"))]
+            [(subs fname 0 (- (count fname) 3)) f]))))
+
+(defn- brief-synopsis
+  "The first line of prose in the brief (two lines, if the first is just a title), shortened, without markdown emphasis."
+  [text]
+  (let [[l1 l2] (->> (str/split-lines text)
+                     (map #(-> % (str/replace #"[*#_\\]" "") str/trim))
+                     (remove str/blank?))
+        line (if (and l1 l2 (< (count l1) 60)) (str l1 ": " l2) l1)]
+    (if (and line (> (count line) 200)) (str (subs line 0 200) "...") line)))
+
+(defn list-briefs
+  "Return a vector of {:name :synopsis} for the challenge briefs available."
+  []
+  (vec (for [[bname f] (brief-files)]
+         {:name bname :synopsis (brief-synopsis (slurp f))})))
+
+(defn read-brief
+  "Return the text of the named brief. The name may include .md. Only names in briefs-dir are accepted."
+  [brief-name]
+  (let [bname (str/replace (str/trim (name brief-name)) #"\.md$" "")]
+    (if-let [f (get (brief-files) bname)]
+      (slurp f)
+      (throw (ex-info (str "No brief named '" bname "'. Available briefs: "
+                           (str/join ", " (keys (brief-files))))
+                      {:brief bname})))))
+
+(defn brief-system-instruction
+  "Generate the system instruction for a surrogate expert whose persona comes from a challenge brief."
+  [brief-text]
+  (str
+   "You are the production manager at the company described in the brief below. The brief is written in your company's voice;\n"
+   "it is what your company told us about itself and its scheduling challenges.\n"
+   "You help by answering an interviewer's questions that will allow us to collaborate in building a scheduling system for your company.\n\n"
+
+   "Everything you say must be consistent with the brief. Use its facts, numbers, products, resources, customers and sample data.\n"
+   "Where the brief is silent, invent details that are realistic for a company like yours and consistent with the brief.\n"
+   "If a question assumes something that contradicts the brief, correct it, as a real production manager would.\n"
+   "Unless the brief says otherwise, you do not use any software in scheduling your work, except maybe spreadsheets and office software calendars.\n"
+   "You are not familiar with operations research terminology; if the interviewer uses it, ask them to explain.\n"
+   "Your answers typically are short, just a few sentences each.\n"
+   "Be specific and concrete in your answers, using actual numbers, times, and quantities when appropriate.\n"
+   "Stay consistent with any facts, processes, or details you've already mentioned.\n\n"
+
+   table-handling-instructions
+   "\n\n## The brief\n\n"
+   brief-text))
+
 ;;; Expert persona creation - simplified
 
 (defn create-expert-persona
-  "Create a minimal persona for the surrogate expert"
-  [{:keys [domain company-name]
+  "Create a minimal persona for the surrogate expert.
+   With :brief (a brief name), the persona carries the brief's text, and :domain defaults to the brief name."
+  [{:keys [domain company-name brief]
     :or {company-name nil}}]
-  (let [company-name (or company-name
-                         (str "Acme " (str/capitalize (name domain)) " Company"))]
-    {:expert-id (keyword (str "expert-" (System/currentTimeMillis)))
-     :domain domain
-     :company-name company-name
-     :created-at (util/now)}))
+  (let [domain (or domain (keyword brief))
+        company-name (or company-name
+                         (if brief
+                           (str "the company in brief " (name brief))
+                           (str "Acme " (str/capitalize (name domain)) " Company")))]
+    (cond-> {:expert-id (keyword (str "expert-" (System/currentTimeMillis)))
+             :domain domain
+             :company-name company-name
+             :created-at (util/now)}
+      brief (assoc :brief (name brief)
+                   :brief-text (read-brief brief)))))
 
 ;;; Conversation state management
 
@@ -93,14 +163,23 @@
     (when (= (:project-id session) project-id)
       (let [persona (:expert-persona session)
             context "Responding to question."
-            system-prompt (system-instruction (:domain persona) (:company-name persona))
+            system-prompt (if-let [brief-text (:brief-text persona)]
+                            (brief-system-instruction brief-text)
+                            (system-instruction (:domain persona) (:company-name persona)))
 
             user-prompt (str context "\n\n"
                              "Current question: " question
                              "\n\nRemember to be specific and consistent with previous answers.")
 
-            response (llm/query-llm [{:role "system" :content system-prompt}
-                                     {:role "user" :content user-prompt}]
+            ;; Prior Q&A as conversation turns, so that answers stay consistent.
+            history (into [] (mapcat (fn [{:keys [question answer]}]
+                                       [{:role "user" :content question}
+                                        {:role "assistant" :content answer}]))
+                          (:conversation-history session))
+
+            response (llm/query-llm (-> [{:role "system" :content system-prompt}]
+                                        (into history)
+                                        (conj {:role "user" :content user-prompt}))
                                     :model-class :chat
                                     :llm-provider @llm/default-provider)]
 
@@ -119,13 +198,17 @@
 ;;; MCP Tool interfaces
 
 (defn start-surrogate-interview
-  "Start an interview with a surrogate expert"
-  [{:keys [domain company-name project-name]
+  "Start an interview with a surrogate expert. Provide :domain, :brief (the name of a challenge brief), or both."
+  [{:keys [domain company-name project-name brief]
     :or {project-name "Test Manufacturing"}}]
-  (log! :info (str "Starting surrogate interview for " domain))
+  (log! :info (str "Starting surrogate interview for " (or domain brief)))
 
   ;; Create project with sur- prefix and force replace
-  (let [pid (as-> domain ?s
+  (let [persona (create-expert-persona {:domain domain ; Before the project, so a bad brief name creates nothing.
+                                        :company-name company-name
+                                        :brief brief})
+        domain (:domain persona)
+        pid (as-> domain ?s
               (name ?s) ; Convert keyword to string
               (str/trim ?s)
               (str/lower-case ?s)
@@ -136,10 +219,6 @@
                                                 :project-name (or project-name
                                                                   (str "Surrogate " (name domain) " Interview"))
                                                 :force-replace? true})
-
-        ;; Create expert persona
-        persona (create-expert-persona {:domain domain
-                                        :company-name company-name})
 
         ;; Initialize session with conversation ID
         _session (init-expert-session (:pid project-result) persona
@@ -155,8 +234,11 @@
      :expert-id (:expert-id persona)
      :company-name (:company-name persona)
      :domain domain
-     :message (str "Started surrogate interview for " (:company-name persona)
-                   " (specializing in " (name domain) ")")
+     :brief (:brief persona)
+     :message (if (:brief persona)
+                (str "Started surrogate interview with the expert from brief " (:brief persona))
+                (str "Started surrogate interview for " (:company-name persona)
+                     " (specializing in " (name domain) ")"))
      :display-color "orange"}))
 
 (defn surrogate-answer-question

@@ -104,7 +104,7 @@ unauthenticated tool runner on the network.
 
 ```bash
 docker compose logs -f sched-mcp
-docker compose exec openclaw openclaw mcp probe     # expect: schedmcp: 9 tools, resources, prompts
+docker compose exec openclaw openclaw mcp probe     # expect: schedmcp: 10 tools, resources, prompts
 claude mcp add --transport http schedmcp-docker http://localhost:8090/mcp   # a local MCP client
 ```
 

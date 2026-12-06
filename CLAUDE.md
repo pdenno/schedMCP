@@ -13,7 +13,7 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
   To check that things are as they should be:
   1. `dev_eval` (an MCP tool) the sexp `(develop.repl/ns-setup!)`; That will allow you to use the same NS aliases that I typically use.
   2. `dev_eval` the sexp `(sutil/connect-atm :system)`; it should return a connection object, such as `#<Connection@1840adbd: #datahike/DB {:max-tx 536870914 :max-eid 10}>`, and
-  3. `dev_eval` the sexp `(sort (:tools @mutil/mcp-components-atm))`, it should return (currently 9) schedMCP tool names.
+  3. `dev_eval` the sexp `(sort (:tools @mutil/mcp-components-atm))`, it should return (currently 10) schedMCP tool names.
 
 ## Coding Rules
 

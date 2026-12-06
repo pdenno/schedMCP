@@ -2,8 +2,8 @@
   "Test the surrogate expert functionality"
   (:require
    [clojure.test :refer [deftest testing is]]
+   [clojure.string :as str]
    [sched-mcp.surrogate :as surrogate]
-   [sched-mcp.test-helpers :as test-helpers]
    [mount.core :as mount]))
 
 (deftest test-surrogate-creation
@@ -119,3 +119,15 @@
 
   ;; Check active sessions
   (surrogate/list-surrogate-sessions))
+
+(deftest test-challenge-briefs
+  (testing "Challenge briefs are listed, read, and put into the surrogate's system prompt (no LLM calls)"
+    (let [briefs (surrogate/list-briefs)
+          bname (-> briefs first :name)]
+      (is (vector? briefs))
+      (is (every? #(and (string? (:name %)) (string? (:synopsis %))) briefs))
+      (when bname
+        (let [text (surrogate/read-brief bname)]
+          (is (= text (surrogate/read-brief (str bname ".md"))))
+          (is (str/includes? (surrogate/brief-system-instruction text) text))))
+      (is (thrown? clojure.lang.ExceptionInfo (surrogate/read-brief "../deps.edn"))))))

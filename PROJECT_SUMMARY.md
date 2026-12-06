@@ -40,7 +40,8 @@ The Orchestrator manages of interview; it dynamically choose the next topic to b
 - `orch_get_progress` - Get overall interview progress.
 
 #### Surrogate Expert Tools (for testing)
-- `sur_start_expert` - Initialize a domain expert simulation
+- `sur_start_expert` - Initialize a domain expert simulation, generic for a domain or from a challenge brief
+- `sur_list_briefs` - List the challenge briefs (`data/briefs/*.md`, or `$SCHED_MCP_BRIEF_DIR`) from which surrogate experts can be created
 - `sur_answer`- Get expert responses to questions
 
 #### General Use Query Tools

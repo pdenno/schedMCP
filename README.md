@@ -114,6 +114,13 @@ Once configured, you can interact with the scheduling interview system in Claude
 3. Begin asking contextual questions
 4. Complete
 
+#### Surrogates from challenge briefs
+A challenge brief is a manufacturer's own description of its company and scheduling challenges, a markdown file in `data/briefs`
+(or in `$SCHED_MCP_BRIEF_DIR`). `sur_list_briefs` lists them, and `sur_start_expert` with `brief` (e.g. `"electrical-assemblies"`) starts a surrogate
+whose answers are grounded in that brief, including any sample data it contains. The project ID is `sur-<brief name>`.
+
+**You**: "Start an interview with the surrogate expert from the electrical-assemblies brief"
+
 ### Interview Flow
 
 The system is predominantly focused on developing the Discovery Schema methodology of interviewing using AI surrogate experts.
