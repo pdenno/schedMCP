@@ -61,14 +61,11 @@
 
 (defn db-base-path
   "Get the path for system and project DBs.
-   This is from the environment variable SCHED_MCP_DB unless running in nREPL mode,
-   in which case it is ./test/dbs. This function creates parents in necessary."
+   This is from the environment variable SCHED_MCP_DB if it is set, otherwise it is ./dbs (relative to user.dir).
+   This function creates parents in necessary."
   []
-  (let [bpath
-        (if ((run-mode?) :nrepl)
-          (str (System/getenv "PWD") "/test/dbs")
-          (or (System/getenv "SCHED_MCP_DB")
-              (throw (ex-info "SCHED_MCP_DB environment var not set and not running in nrepl mode." {}))))]
+  (let [bpath (or (not-empty (System/getenv "SCHED_MCP_DB"))
+                  (str (System/getProperty "user.dir") "/dbs"))]
     (io/make-parents (str bpath "/system/dummy"))
     (io/make-parents (str bpath "/projects/dummy"))
     bpath))

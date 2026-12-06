@@ -33,7 +33,7 @@ See `PROJECT_SUMMARY.md` for descriptions of MCP components
 1. **Clojure** (1.11+)
 2. **Environment Variables**:
    ```bash
-   export SCHED_MCP_DB=./test/dbs      # Where the system and project DBs are stored
+   export SCHED_MCP_DB=/path/to/dbs    # Optional: where the system and project DBs are stored (default ./dbs)
    export OPENAI_API_KEY=sk-...        # If using OpenAI for future features
    export NIST_RCHAT=sk-...            # If using NIST RChat
    ```
@@ -46,8 +46,8 @@ See `PROJECT_SUMMARY.md` for descriptions of MCP components
    cd schedMCP
    ```
 
-2. Set `SCHED_MCP_DB` (see Prerequisites). The `system` and `projects` subdirectories are created automatically on startup
-   (when running under nREPL, `./test/dbs` is used instead).
+2. Optionally set `SCHED_MCP_DB` (see Prerequisites); otherwise the DBs go in `./dbs`.
+   The `system` and `projects` subdirectories, and a new system DB, are created automatically on startup.
 
 ## Running the Server
 
@@ -85,10 +85,7 @@ Add to your Claude Desktop configuration file:
 {
   "mcpServers": {
     "schedmcp": {
-      "command": "<PATH TO schedMCP>/bin/mcp-wrapper.sh",
-      "env": {
-        "SCHED_MCP_DB": "<PATH TO schedMCP>/test/dbs/"
-      }
+      "command": "<PATH TO schedMCP>/bin/mcp-wrapper.sh"
     }
   }
 }
@@ -213,7 +210,7 @@ You can test individual tools in the REPL:
 ## Troubleshooting
 
 ### Database Connection Issues
-- Ensure `SCHED_MCP_DB` is set and the directory exists
+- The DBs are in `$SCHED_MCP_DB` if it is set, otherwise in `./dbs`
 - Check write permissions on the database directory
 
 ### MCP Connection Issues

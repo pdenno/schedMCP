@@ -9,7 +9,7 @@ This document describes the database management and testing infrastructure imple
 ### Database Hierarchy
 
 ```
-$SCHEDULING_TBD_DB/
+$SCHED_MCP_DB/   (default ./dbs)
 ├── system/              # System database - tracks all projects and global config
 └── projects/            # Project databases - one per scheduling project
     ├── brewery-1/
@@ -175,15 +175,14 @@ On `mount/start`:
 
 ### Environment Variables
 
-- `SCHEDULING_TBD_DB`: Base directory for databases (required)
-  - Example: `/opt/scheduling`
-  - Test mode: `./test/dbs` (auto-detected in REPL)
+- `SCHED_MCP_DB`: Base directory for databases (optional)
+  - Default when `SCHED_MCP_DB` is unset: `./dbs`
 
 ### Directory Structure
 
 Created automatically:
 ```bash
-$SCHEDULING_TBD_DB/
+$SCHED_MCP_DB/   (default ./dbs)
 ├── system/
 │   └── [datahike database files]
 └── projects/
@@ -244,7 +243,7 @@ Previous approach required manual database creation and registration. New approa
 ## Troubleshooting
 
 ### "Database not found"
-- Check `SCHEDULING_TBD_DB` environment variable
+- Check the `SCHED_MCP_DB` environment variable (default `./dbs`)
 - Verify directory permissions
 - Run `(sdb/ensure-system-db!)`
 

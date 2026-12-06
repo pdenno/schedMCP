@@ -12,6 +12,7 @@ pom.xml.asc
 /target/
 /checkouts/
 /test/dbs/
+/dbs/
 .nrepl-port
 .cpcache/
 .clj-kondo/inline-configs
