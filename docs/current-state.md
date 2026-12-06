@@ -1,10 +1,10 @@
-# schedMCP Current State Documentation
+# schedTBD Current State Documentation
 
 *Last Updated: January 2025*
 
 ## Overview
 
-schedMCP implements the schedulingTBD Discovery Schema system using Model Context Protocol (MCP). The system uses an orchestrator-driven approach to dynamically conduct interviews based on current knowledge state.
+schedTBD implements the schedulingTBD Discovery Schema system using Model Context Protocol (MCP). The system uses an orchestrator-driven approach to dynamically conduct interviews based on current knowledge state.
 
 ## Core Architecture
 
@@ -92,7 +92,7 @@ Available DS templates (found in `src/tools/iviewr/domain` and available from th
 
 ```
 src/
-├── sched_mcp/
+├── sched_tbd/
 │   ├── core.clj              # MCP server setup
 │   ├── surrogate.clj         # Surrogate expert implementation
 │   ├── llm.clj               # LLM integration
@@ -162,6 +162,6 @@ src/
 
 ## Summary
 
-The schedMCP system successfully implements an orchestrator-driven interview system using Discovery Schemas. The orchestrator dynamically selects appropriate schemas based on current knowledge, while the interviewer uses LLMs to conduct natural conversations that build structured understanding of manufacturing scheduling domains.
+The schedTBD system successfully implements an orchestrator-driven interview system using Discovery Schemas. The orchestrator dynamically selects appropriate schemas based on current knowledge, while the interviewer uses LLMs to conduct natural conversations that build structured understanding of manufacturing scheduling domains.
 
 The system is ready for comprehensive testing across different manufacturing domains using the surrogate expert system.

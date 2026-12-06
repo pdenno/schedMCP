@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build (and optionally push) the schedMCP image, stamping it with what it was built from.
+# Build (and optionally push) the schedTBD image, stamping it with what it was built from.
 #
 #   docker/build.sh 0.1.0           build only
 #   docker/build.sh 0.1.0 --push    build, then push to Docker Hub
@@ -9,7 +9,7 @@
 set -euo pipefail
 
 VERSION="${1:?usage: docker/build.sh <version> [--push]}"
-IMAGE="podenno/sched-mcp"
+IMAGE="podenno/sched-tbd"
 cd "$(dirname "$0")/.."
 
 SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
@@ -21,8 +21,8 @@ for f in docker/docker-compose.yml docker/handout/docker-compose.yml; do
 done
 
 docker build -f docker/Dockerfile \
-  --build-arg "SCHED_MCP_VERSION=${VERSION}" \
-  --build-arg "SCHED_MCP_GIT_SHA=${SHA}" \
+  --build-arg "SCHEDTBD_VERSION=${VERSION}" \
+  --build-arg "SCHEDTBD_GIT_SHA=${SHA}" \
   -t "${IMAGE}:${VERSION}" .
 
 echo "built ${IMAGE}:${VERSION} from ${SHA}"

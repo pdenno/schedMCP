@@ -9,9 +9,9 @@
   },
   "mcp": {
     "servers": {
-      "schedmcp": {
+      "schedtbd": {
         "enabled": true,
-        "url": "http://sched-mcp:8090/mcp",
+        "url": "http://sched-tbd:8090/mcp",
         "transport": "streamable-http",
         "connectionTimeoutMs": 15000,
         "requestTimeoutMs": 900000
@@ -21,7 +21,7 @@
   "agents": {
     "defaults": {
       "model": {
-        "primary": "schedmcp/${SCHED_MCP_REASON_MODEL}"
+        "primary": "schedtbd/${SCHEDTBD_REASON_MODEL}"
       },
       "skipBootstrap": true,
       "toolProgressDetail": "explain"
@@ -30,14 +30,14 @@
   "models": {
     "mode": "merge",
     "providers": {
-      "schedmcp": {
+      "schedtbd": {
         "api": "openai-completions",
-        "baseUrl": "${SCHED_MCP_REASON_BASE_URL}",
-        "apiKey": "${SCHED_MCP_REASON_KEY}",
+        "baseUrl": "${SCHEDTBD_REASON_BASE_URL}",
+        "apiKey": "${SCHEDTBD_REASON_KEY}",
         "models": [
           {
-            "id": "${SCHED_MCP_REASON_MODEL}",
-            "name": "${SCHED_MCP_REASON_MODEL}",
+            "id": "${SCHEDTBD_REASON_MODEL}",
+            "name": "${SCHEDTBD_REASON_MODEL}",
             "input": [
               "text"
             ]

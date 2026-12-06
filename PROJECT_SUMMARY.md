@@ -1,7 +1,7 @@
 # Sched MCP Project Summary
 ## Project Overview
 
-SchedMCP is a Model Context Protocol (MCP) server for creating manufacturing scheduling systems using MiniZinc and combinatorial optimization solvers.
+SchedTBD is a Model Context Protocol (MCP) server for creating manufacturing scheduling systems using MiniZinc and combinatorial optimization solvers.
 It is research software about human/AI teaming on long-running and complex endeavors (where production scheduling is that endeavor).
 When completed (it is in development right now) it will mentor users in the use of the MiniZinc DSL, and help users validate their solution
 
@@ -10,7 +10,7 @@ The project allows AI assistants to:
 - Create and refine a MiniZinc solution (future)
 - Integrate with their production system to run the scheduling solution they have created. (future)
 
-The MCP server (`src/sched_mcp/mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`) is adapted from the sched6 project (`examples/sched6`) and uses the Java MCP SDK 2.0.0.
+The MCP server (`src/sched_tbd/mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`) is adapted from the sched6 project (`examples/sched6`) and uses the Java MCP SDK 2.0.0.
 It supports Streamable HTTP (default) and STDIO transports. During development, a dev-only `dev_eval` tool (`env/tools/develop/eval_tool.clj`) evaluates Clojure in the running system.
 
 ## Key File Paths and Descriptions
@@ -22,7 +22,7 @@ It supports Streamable HTTP (default) and STDIO transports. During development, 
 - `resources/agents/base-iviewr-instructions.md` - Base LLM prompt used by `iviewr_formulate_question` and `iviewr_interpret_response`.
 
 ## MCP Components
-### SchedMCP MCP Tools
+### SchedTBD MCP Tools
 
 There are three major roles involved with an interview: the orchestrator, the interviewer, and the interviewees (typically AI surrogates of human experts).
 Note that the prefix of tool used in these roles are, respectively `orch_`, `iviewr_` and `sur_`
@@ -41,7 +41,7 @@ The Orchestrator manages of interview; it dynamically choose the next topic to b
 
 #### Surrogate Expert Tools (for testing)
 - `sur_start_expert` - Initialize a domain expert simulation, generic for a domain or from a challenge brief
-- `sur_list_briefs` - List the challenge briefs (`data/briefs/*.md`, or `$SCHED_MCP_BRIEF_DIR`) from which surrogate experts can be created
+- `sur_list_briefs` - List the challenge briefs (`data/briefs/*.md`, or `$SCHEDTBD_BRIEF_DIR`) from which surrogate experts can be created
 - `sur_answer`- Get expert responses to questions
 
 #### General Use Query Tools
@@ -49,7 +49,7 @@ The Orchestrator manages of interview; it dynamically choose the next topic to b
 
 ### Development Tools
 
-- `dev_eval` - DEV-ONLY: read and evaluate Clojure in the running schedMCP JVM. Registered by `user/start` and `sched-mcp.stdio-main`, never in production.
+- `dev_eval` - DEV-ONLY: read and evaluate Clojure in the running schedTBD JVM. Registered by `user/start` and `sched-tbd.stdio-main`, never in production.
 
 ### Resource Directories
 
@@ -60,7 +60,7 @@ The Orchestrator manages of interview; it dynamically choose the next topic to b
 ### Documentation (that are also MCP resources)
 - `./PROJECT_SUMMARY.md`: This document
 - `./README.md`: Overview
-- `/docs/development-plan.md`: The development plan for migrating from an older code called schedulingTBD to schedMCP.
+- `/docs/development-plan.md`: The development plan for migrating from an older code called schedulingTBD to schedTBD.
 
 ## Dependencies and Versions
 

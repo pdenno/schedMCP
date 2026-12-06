@@ -23,7 +23,7 @@ The surrogate expert agent simulates domain experts in manufacturing scheduling 
 
 ```clojure
 ;; Load the namespace
-(require '[sched-mcp.surrogate :as surrogate])
+(require '[sched-tbd.surrogate :as surrogate])
 
 ;; Start any domain expert
 (def session (surrogate/start-surrogate-interview
@@ -133,7 +133,7 @@ Here are our main fermentation tanks:
 
 ### 1. Basic Interview Test
 ```clojure
-(require '[sched-mcp.surrogate-test :as test])
+(require '[sched-tbd.surrogate-test :as test])
 (test/test-craft-beer-expert)
 ```
 

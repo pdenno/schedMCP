@@ -13,7 +13,7 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
   To check that things are as they should be:
   1. `dev_eval` (an MCP tool) the sexp `(develop.repl/ns-setup!)`; That will allow you to use the same NS aliases that I typically use.
   2. `dev_eval` the sexp `(sutil/connect-atm :system)`; it should return a connection object, such as `#<Connection@1840adbd: #datahike/DB {:max-tx 536870914 :max-eid 10}>`, and
-  3. `dev_eval` the sexp `(sort (:tools @mutil/mcp-components-atm))`, it should return (currently 10) schedMCP tool names.
+  3. `dev_eval` the sexp `(sort (:tools @mutil/mcp-components-atm))`, it should return (currently 10) schedTBD tool names.
 
 ## Coding Rules
 
@@ -42,7 +42,7 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
   (def ^:dynamic *mock-enabled* false)
   ```
 - **Isolate use of Datahike to a few files** There is pretty much nothing persistent that doesn't belong in code, the system DB, or a project DB.
-  Therefore, avoid writing Datahike queries and pulls in all files except `src/sched-mcp/system_db.clj`, `src/sched-mcp/project_db.clj`, and `src/sched-mcp/sutil.clj`.
+  Therefore, avoid writing Datahike queries and pulls in all files except `src/sched-tbd/system_db.clj`, `src/sched-tbd/project_db.clj`, and `src/sched-tbd/sutil.clj`.
 - Whenever you need state, look into those files and see if something there is appropriate, if not, add a function to whichever of the three above is appropriate.
 
 ### Data Structures
@@ -67,11 +67,11 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
 - Don't introduce unnecessary formatting changes
 - Focus edits on the specific functionality being modified
 
-## schedMCP Design Decisions
+## schedTBD Design Decisions
 
 ### MCP server
 - The MCP server code (`mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`) is adapted from `examples/sched6`; it uses Java MCP SDK 2.0.0.
-- Tools are registered by a mount `defstate` in each tool namespace, listed in `mutil/mcp-components`. After restarting `#'sched-mcp.mcp-core/mcp-server`, run `(mutil/load-components!)`.
+- Tools are registered by a mount `defstate` in each tool namespace, listed in `mutil/mcp-components`. After restarting `#'sched-tbd.mcp-core/mcp-server`, run `(mutil/load-components!)`.
 - `dev_eval` (in `env/tools`) is dev-only arbitrary code execution; never wire it into `src`.
 
 ---

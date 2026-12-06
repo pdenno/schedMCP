@@ -1,5 +1,5 @@
 (ns user
-  "Development namespace for schedMCP"
+  "Development namespace for schedTBD"
   (:require
    [clojure.pprint]
    [clojure.spec.alpha :as s]
@@ -8,9 +8,9 @@
    [expound.alpha :as expound]
    [lambdaisland.classpath.watch-deps :as watch-deps] ; hot loading for deps.
    [mount.core :as mount]
-   [sched-mcp.mcp-core] ; for mount
-   [sched-mcp.mcp-util :as mutil]
-   [sched-mcp.util :refer [log!]]
+   [sched-tbd.mcp-core] ; for mount
+   [sched-tbd.mcp-util :as mutil]
+   [sched-tbd.util :refer [log!]]
    [taoensso.telemere :as tel]))
 
 [ns-setup! undo-ns-setup!] ; for mount
@@ -20,12 +20,12 @@
 
 (alter-var-root #'s/*explain-out* (constantly expound/printer))
 (add-tap (bound-fn* clojure.pprint/pprint))
-(set-refresh-dirs "src/schedMCP" #_"test/schedMCP") ; Put here as many as you need. test messes with ns-setup!
+(set-refresh-dirs "src/schedTBD" #_"test/schedTBD") ; Put here as many as you need. test messes with ns-setup!
 (s/check-asserts true) ; Error on s/assert, run s/valid? rather than just returning the argument.
 (tel/call-on-shutdown! tel/stop-handlers!)
 
 (defn ^:diag start
-  "Start the schedMCP system for development"
+  "Start the schedTBD system for development"
   []
   (mount/start)
   (mutil/load-components!) ; Register the tools and resources with the MCP server.

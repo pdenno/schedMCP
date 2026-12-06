@@ -2,14 +2,14 @@
 
 ## Overview
 
-This document describes the database management and testing infrastructure implemented for schedMCP, following patterns from schedulingTBD but adapted for the MCP architecture.
+This document describes the database management and testing infrastructure implemented for schedTBD, following patterns from schedulingTBD but adapted for the MCP architecture.
 
 ## Architecture
 
 ### Database Hierarchy
 
 ```
-$SCHED_MCP_DB/   (default ./dbs)
+$SCHEDTBD_DB/   (default ./dbs)
 ├── system/              # System database - tracks all projects and global config
 └── projects/            # Project databases - one per scheduling project
     ├── brewery-1/
@@ -175,14 +175,14 @@ On `mount/start`:
 
 ### Environment Variables
 
-- `SCHED_MCP_DB`: Base directory for databases (optional)
-  - Default when `SCHED_MCP_DB` is unset: `./dbs`
+- `SCHEDTBD_DB`: Base directory for databases (optional)
+  - Default when `SCHEDTBD_DB` is unset: `./dbs`
 
 ### Directory Structure
 
 Created automatically:
 ```bash
-$SCHED_MCP_DB/   (default ./dbs)
+$SCHEDTBD_DB/   (default ./dbs)
 ├── system/
 │   └── [datahike database files]
 └── projects/
@@ -243,7 +243,7 @@ Previous approach required manual database creation and registration. New approa
 ## Troubleshooting
 
 ### "Database not found"
-- Check the `SCHED_MCP_DB` environment variable (default `./dbs`)
+- Check the `SCHEDTBD_DB` environment variable (default `./dbs`)
 - Verify directory permissions
 - Run `(sdb/ensure-system-db!)`
 

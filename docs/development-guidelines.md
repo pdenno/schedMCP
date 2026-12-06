@@ -1,8 +1,8 @@
-# schedMCP Development Guidelines
+# schedTBD Development Guidelines
 
 ## Overview
 
-This document outlines the development practices, architectural decisions, and coding standards for the schedMCP project. schedMCP implements schedulingTBD's Discovery Schema system using Model Context Protocol (MCP) tools.
+This document outlines the development practices, architectural decisions, and coding standards for the schedTBD project. schedTBD implements schedulingTBD's Discovery Schema system using Model Context Protocol (MCP) tools.
 
 ## Dependencies
 
@@ -41,7 +41,7 @@ This document outlines the development practices, architectural decisions, and c
 ```
 schedMCP/
 ├── src/
-│   ├── sched-mcp/
+│   ├── sched-tbd/
 │   │   ├── core.clj               # MCP server setup
 │   │   ├── tool_system.clj        # Multimethod definitions
 │   │   ├── db.clj                 # Database operations
@@ -58,7 +58,7 @@ schedMCP/
 ```
 ### Discovery Schema
 - When `mount/start` (the tool used to load/reload the project into the REPL environment) is executed the system evalutes the `.clj` files
-  in the `src/sched-mcp/tools/domain` directory and compares the discovery schema object against created against the one in the system DB.
+  in the `src/sched-tbd/tools/domain` directory and compares the discovery schema object against created against the one in the system DB.
   If it is different, the system DB is automatically updated.
 - Whenever a discovery schema is required, it can be obtained by running `(sdb/get-discovery-schema-JSON).
 
@@ -144,7 +144,7 @@ As the project evolves:
 
 ## Contributing
 
-When contributing to schedMCP:
+When contributing to schedTBD:
 1. Review these guidelines
 2. Check existing issues and discussions
 3. Test thoroughly with realistic scenarios

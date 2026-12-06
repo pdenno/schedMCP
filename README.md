@@ -1,6 +1,6 @@
-# schedMCP - Manufacturing Scheduling Interview System
+# schedTBD - Manufacturing Scheduling Interview System
 
-schedMCP is an MCP (Model Context Protocol) server that conducts structured interviews of users to understand the manufacturing scheduling challenges they face and help build MiniZinc scheduling solutions based on those interviews.
+schedTBD is an MCP (Model Context Protocol) server that conducts structured interviews of users to understand the manufacturing scheduling challenges they face and help build MiniZinc scheduling solutions based on those interviews.
 It is both a research prototype to study human/AI teaming and (we hope) something that is directly useful to small and medium-sized manufacturers to help them build production scheduling systems for their operations.
 
 ## Overview
@@ -18,9 +18,9 @@ When the system is complete, the additional capabilities of generating MiniZinc 
 The products of interviewing are stored in the project database (see below).
 
 ### Databases
-- `src/sched-mcp/schema.clj` - Datahike (graph DB) schema for the system and project DBs
-- `src/sched-mcp/project-db.clj` - functions to create and manage project databases. A project database is created for each of what interviewees view as a human/AI teaming project to build a scheduling system.
-- `src/sched-mcp/system-db.clj` - functions to maintain knowledge of projects (active, soft deleted, or archived), and other shared data objects such as discovery schema.
+- `src/sched-tbd/schema.clj` - Datahike (graph DB) schema for the system and project DBs
+- `src/sched-tbd/project-db.clj` - functions to create and manage project databases. A project database is created for each of what interviewees view as a human/AI teaming project to build a scheduling system.
+- `src/sched-tbd/system-db.clj` - functions to maintain knowledge of projects (active, soft deleted, or archived), and other shared data objects such as discovery schema.
 
 The system uses an orchestrator-driven approach that dynamically selects appropriate Discovery Schemas based on the current state of knowledge. The MCP tools that implement this are described in the next section.
 
@@ -33,11 +33,11 @@ See `PROJECT_SUMMARY.md` for descriptions of MCP components
 1. **Clojure** (1.11+)
 2. **Environment Variables**:
    ```bash
-   export SCHED_MCP_DB=/path/to/dbs    # Optional: where the system and project DBs are stored (default ./dbs)
+   export SCHEDTBD_DB=/path/to/dbs    # Optional: where the system and project DBs are stored (default ./dbs)
    export OPENAI_API_KEY=sk-...        # If using OpenAI for future features
    export NIST_RCHAT=sk-...            # If using NIST RChat
    # Or configure the model by role, for any OpenAI-compatible endpoint (overrides the vendor settings above):
-   export SCHED_MCP_REASON_BASE_URL=https://api.openai.com/v1 SCHED_MCP_REASON_MODEL=gpt-4o SCHED_MCP_REASON_KEY=sk-...
+   export SCHEDTBD_REASON_BASE_URL=https://api.openai.com/v1 SCHEDTBD_REASON_MODEL=gpt-4o SCHEDTBD_REASON_KEY=sk-...
    ```
 
 ## Installation
@@ -45,21 +45,21 @@ See `PROJECT_SUMMARY.md` for descriptions of MCP components
 1. Clone the repository:
    ```bash
    git clone <repository-url>
-   cd schedMCP
+   cd schedTBD
    ```
 
-2. Optionally set `SCHED_MCP_DB` (see Prerequisites); otherwise the DBs go in `./dbs`.
+2. Optionally set `SCHEDTBD_DB` (see Prerequisites); otherwise the DBs go in `./dbs`.
    The `system` and `projects` subdirectories, and a new system DB, are created automatically on startup.
 
 ## Running the Server
 
-The server supports two MCP transports, chosen by `:mcp-transport` in `config.edn` (or the JVM property `sched-mcp.transport`):
+The server supports two MCP transports, chosen by `:mcp-transport` in `config.edn` (or the JVM property `sched-tbd.transport`):
 - `:streamable` (the default) - Streamable HTTP at `http://localhost:8090/mcp` (port and host set by `:mcp-port` and `:mcp-host` in `config.edn`).
 - `:stdio` - for clients such as Claude Desktop that launch the server as a subprocess.
 
 ### Standalone Mode (Streamable HTTP)
 ```bash
-clojure -M -m sched-mcp.main
+clojure -M -m sched-tbd.main
 ```
 
 ### Development Mode (with REPL, Streamable HTTP)
@@ -70,10 +70,10 @@ clojure -M:dev
 ;; In the REPL
 (user/start)  ; Starts mount components and the MCP server, then registers tools and resources (including dev_eval).
 ```
-Then connect an MCP client, for example Claude Code: `claude mcp add --transport http schedmcp http://localhost:8090/mcp`
+Then connect an MCP client, for example Claude Code: `claude mcp add --transport http schedtbd http://localhost:8090/mcp`
 
 ### STDIO Mode
-`bin/mcp-wrapper.sh` runs `clojure -M:stdio -m sched-mcp.stdio-main`. That starts the server with the STDIO transport, registers the dev-only `dev_eval` tool,
+`bin/mcp-wrapper.sh` runs `clojure -M:stdio -m sched-tbd.stdio-main`. That starts the server with the STDIO transport, registers the dev-only `dev_eval` tool,
 and starts nREPL on port 7888 so that you can cider-connect to the running system.
 
 ### Docker (with OpenClaw)
@@ -93,8 +93,8 @@ Add to your Claude Desktop configuration file:
 ```json
 {
   "mcpServers": {
-    "schedmcp": {
-      "command": "<PATH TO schedMCP>/bin/mcp-wrapper.sh"
+    "schedtbd": {
+      "command": "<PATH TO schedTBD>/bin/mcp-wrapper.sh"
     }
   }
 }
@@ -116,7 +116,7 @@ Once configured, you can interact with the scheduling interview system in Claude
 
 #### Surrogates from challenge briefs
 A challenge brief is a manufacturer's own description of its company and scheduling challenges, a markdown file in `data/briefs`
-(or in `$SCHED_MCP_BRIEF_DIR`). `sur_list_briefs` lists them, and `sur_start_expert` with `brief` (e.g. `"electrical-assemblies"`) starts a surrogate
+(or in `$SCHEDTBD_BRIEF_DIR`). `sur_list_briefs` lists them, and `sur_start_expert` with `brief` (e.g. `"electrical-assemblies"`) starts a surrogate
 whose answers are grounded in that brief, including any sample data it contains. The project ID is `sur-<brief name>`.
 
 **You**: "Start an interview with the surrogate expert from the electrical-assemblies brief"
@@ -159,7 +159,7 @@ The system includes various Discovery Schemas for different aspects:
 
 ```
 schedMCP/
-├── src/sched_mcp/
+├── src/sched_tbd/
 │   ├── main.clj          # Standalone entry point
 │   ├── mcp_core.clj      # MCP server lifecycle (mount) and transport selection
 │   ├── mcp_http.clj      # Streamable HTTP transport on embedded Jetty
@@ -180,7 +180,7 @@ schedMCP/
 │       ├── orch/              # Orchestration tools
 │       └── surrogate.clj      # Surrogate expert tools
 ├── env/dev/              # Development: user.clj, develop.repl (namespace aliases)
-├── env/tools/            # dev_eval MCP tool and sched-mcp.stdio-main
+├── env/tools/            # dev_eval MCP tool and sched-tbd.stdio-main
 ├── test/                 # Unit tests, each named by the `src` it supports.
 ├── deps.edn              # Dependencies (libraries used)
 └── README.md             # This file
@@ -226,7 +226,7 @@ You can test individual tools in the REPL:
 ## Troubleshooting
 
 ### Database Connection Issues
-- The DBs are in `$SCHED_MCP_DB` if it is set, otherwise in `./dbs`
+- The DBs are in `$SCHEDTBD_DB` if it is set, otherwise in `./dbs`
 - Check write permissions on the database directory
 
 ### MCP Connection Issues

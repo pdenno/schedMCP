@@ -35,9 +35,9 @@
  ;;; Development (Streamable HTTP, the default transport):
  ;;;  1) clojure -M:dev   (starts nREPL on port 7888; or C-c M-j in emacs)
  ;;;  2) cider-connect at port 7888 and do (start)   ; MCP server at http://localhost:8090/mcp
- ;;;  3) Connect an MCP client (e.g. claude mcp add --transport http schedmcp http://localhost:8090/mcp)
+ ;;;  3) Connect an MCP client (e.g. claude mcp add --transport http schedtbd http://localhost:8090/mcp)
  ;;;
- ;;; Claude Desktop (STDIO): bin/mcp-wrapper.sh runs  clojure -M:stdio -m sched-mcp.stdio-main
+ ;;; Claude Desktop (STDIO): bin/mcp-wrapper.sh runs  clojure -M:stdio -m sched-tbd.stdio-main
  ;;;  That also starts nREPL on port 7888 so you can cider-connect to the running system.
 
 ;; See .dir-locals.el for some defaults on CIDER C-c M-j
@@ -55,8 +55,8 @@
                         "--port" "7888"]}
 
            :stdio ; Run as a STDIO MCP server (Claude Desktop). No env/dev, so no user.clj autoload.
-           {:extra-paths ["env/tools"]  ; dev_eval + sched-mcp.stdio-main
-            :jvm-opts ["-Djdk.attach.allowAttachSelf" "-Dsched-mcp.transport=stdio"] ; forces stdio regardless of config.edn
+           {:extra-paths ["env/tools"]  ; dev_eval + sched-tbd.stdio-main
+            :jvm-opts ["-Djdk.attach.allowAttachSelf" "-Dsched-tbd.transport=stdio"] ; forces stdio regardless of config.edn
             :extra-deps {cider/cider-nrepl {:mvn/version "0.64.1"} ; stdio-main starts nREPL on 7888 for cider-connect.
                          nrepl/nrepl {:mvn/version "1.3.0"}}}
 

@@ -1,36 +1,36 @@
-# schedMCP: MCP engine + OpenClaw agent gateway (adapted from examples/sched6/docker).
+# schedTBD: MCP engine + OpenClaw agent gateway (adapted from examples/sched6/docker).
 # OpenClaw's Control UI (port 18789) is where the user talks to the orchestrator, which drives
-# schedMCP's orch_/iviewr_/sur_ tools.
+# schedTBD's orch_/iviewr_/sur_ tools.
 # Secrets and tokens come from docker/.env -- copy .env.example to .env first.
 #   cd docker && cp .env.example .env && $EDITOR .env && docker compose up -d --build
-name: schedmcp
+name: sched-tbd
 
 services:
-  # 1. schedMCP engine: MCP Streamable HTTP on :8090/mcp.
-  sched-mcp:
+  # 1. schedTBD engine: MCP Streamable HTTP on :8090/mcp.
+  sched-tbd:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-    image: podenno/sched-mcp:0.1.0
-    container_name: sched-mcp-server
+    image: podenno/sched-tbd:0.1.0
+    container_name: sched-tbd-server
     restart: unless-stopped
     environment:
-      - SCHED_MCP_DB=/data/sched-mcp
-      - SCHED_MCP_HOST=0.0.0.0
-      # Models are configured by role, not vendor (see src/sched_mcp/llm.clj). Only *_KEY is secret.
-      - SCHED_MCP_REASON_MODEL=${SCHED_MCP_REASON_MODEL:?set SCHED_MCP_REASON_MODEL in docker/.env}
-      - SCHED_MCP_REASON_BASE_URL=${SCHED_MCP_REASON_BASE_URL:-}
-      - SCHED_MCP_REASON_KEY=${SCHED_MCP_REASON_KEY:-}
-      - SCHED_MCP_MINI_MODEL=${SCHED_MCP_MINI_MODEL:-}
-      - SCHED_MCP_MINI_BASE_URL=${SCHED_MCP_MINI_BASE_URL:-}
-      - SCHED_MCP_MINI_KEY=${SCHED_MCP_MINI_KEY:-}
+      - SCHEDTBD_DB=/data/sched-tbd
+      - SCHEDTBD_MCP_HOST=0.0.0.0
+      # Models are configured by role, not vendor (see src/sched_tbd/llm.clj). Only *_KEY is secret.
+      - SCHEDTBD_REASON_MODEL=${SCHEDTBD_REASON_MODEL:?set SCHEDTBD_REASON_MODEL in docker/.env}
+      - SCHEDTBD_REASON_BASE_URL=${SCHEDTBD_REASON_BASE_URL:-}
+      - SCHEDTBD_REASON_KEY=${SCHEDTBD_REASON_KEY:-}
+      - SCHEDTBD_MINI_MODEL=${SCHEDTBD_MINI_MODEL:-}
+      - SCHEDTBD_MINI_BASE_URL=${SCHEDTBD_MINI_BASE_URL:-}
+      - SCHEDTBD_MINI_KEY=${SCHEDTBD_MINI_KEY:-}
     volumes:
-      - sched-mcp-db:/data/sched-mcp
-      - sched-mcp-logs:/app/logs
+      - sched-tbd-db:/data/sched-tbd
+      - sched-tbd-logs:/app/logs
     ports:
       # Loopback only: /mcp is unauthenticated. Handy for `curl` and for pointing a local MCP client at it.
-      # SCHED_MCP_HOST_PORT lets the stack coexist with a development server already on 8090.
-      - "127.0.0.1:${SCHED_MCP_HOST_PORT:-8090}:8090"
+      # SCHEDTBD_HOST_PORT lets the stack coexist with a development server already on 8090.
+      - "127.0.0.1:${SCHEDTBD_HOST_PORT:-8090}:8090"
     healthcheck:
       # Any HTTP answer (GET /mcp without a session is a 400) means Jetty is serving; no -f on purpose.
       test: ["CMD-SHELL", "curl -sS -o /dev/null http://127.0.0.1:8090/mcp"]
@@ -39,23 +39,23 @@ services:
       retries: 30
       start_period: 90s
     networks:
-      - schedmcp-net
+      - sched-tbd-net
 
   # 2. OpenClaw: agent runtime, MCP client, and the Control UI the user talks to.
   openclaw:
     image: ghcr.io/openclaw/openclaw:latest
-    container_name: sched-mcp-openclaw
+    container_name: sched-tbd-openclaw
     restart: unless-stopped
     depends_on:
-      sched-mcp:
+      sched-tbd:
         condition: service_healthy
     environment:
       - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN:?set OPENCLAW_GATEWAY_TOKEN in docker/.env}
       - OPENCLAW_GATEWAY_PORT=18789
       # openclaw.json substitutes these into its provider definition.
-      - SCHED_MCP_REASON_MODEL=${SCHED_MCP_REASON_MODEL:-}
-      - SCHED_MCP_REASON_BASE_URL=${SCHED_MCP_REASON_BASE_URL:-}
-      - SCHED_MCP_REASON_KEY=${SCHED_MCP_REASON_KEY:-}
+      - SCHEDTBD_REASON_MODEL=${SCHEDTBD_REASON_MODEL:-}
+      - SCHEDTBD_REASON_BASE_URL=${SCHEDTBD_REASON_BASE_URL:-}
+      - SCHEDTBD_REASON_KEY=${SCHEDTBD_REASON_KEY:-}
     volumes:
       # OpenClaw's state belongs in a volume it owns: the image runs as uid 1000, so a bind-mounted
       # host directory fails with EACCES on first write.
@@ -66,13 +66,13 @@ services:
       # The Control UI: this is what the user opens.
       - "127.0.0.1:${OPENCLAW_HOST_PORT:-18789}:18789"
     networks:
-      - schedmcp-net
+      - sched-tbd-net
 
 networks:
-  schedmcp-net:
+  sched-tbd-net:
     driver: bridge
 
 volumes:
-  sched-mcp-db:
-  sched-mcp-logs:
+  sched-tbd-db:
+  sched-tbd-logs:
   openclaw-state:

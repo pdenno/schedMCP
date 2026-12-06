@@ -5,7 +5,7 @@
    ;; require the _test.clj files to make ns-setup! work.
    ;; ToDo: Use sutil/log! not this:
    [develop.dutil :as dutil] ; for alias-map
-   [sched-mcp.util :refer [log!]]))
+   [sched-tbd.util :refer [log!]]))
 
 dutil/learn-schema!
 
@@ -30,27 +30,27 @@ dutil/learn-schema!
    'mount 'mount.core
    'p 'promesa.core
    ;;'px 'promesa.exec
-   'iviewr 'sched-mcp.tools.iviewr.core
-   ;;'main   'sched-mcp.main ; This isn't used in development
-   'pdb    'sched-mcp.project-db
-   ;;'dsld   'sched-mcp.ds-loader
-   ;;'dssch  'sched-mcp.ds-schema
+   'iviewr 'sched-tbd.tools.iviewr.core
+   ;;'main   'sched-tbd.main ; This isn't used in development
+   'pdb    'sched-tbd.project-db
+   ;;'dsld   'sched-tbd.ds-loader
+   ;;'dssch  'sched-tbd.ds-schema
 
-   'mcore  'sched-mcp.mcp-core
-   'mutil  'sched-mcp.mcp-util
-   'sur    'sched-mcp.surrogate
-   'sutil  'sched-mcp.sutil
-   'schema 'sched-mcp.schema
-   'sdb    'sched-mcp.system-db
-   ;;'iview  'sched-mcp.tools.interview
-   'orch   'sched-mcp.tools.orch.core
-   'dsu    'sched-mcp.tools.orch.ds-util
-   'orm    'sched-mcp.tools.iviewr.domain.data.orm
-   ;;'reg    'sched-mcp.tools.registry
-   'surt   'sched-mcp.tools.surrogate
-   'tool-system 'sched-mcp.tool-system
-   'util   'sched-mcp.util
-   ;'warm   'sched-mcp.warm-up
+   'mcore  'sched-tbd.mcp-core
+   'mutil  'sched-tbd.mcp-util
+   'sur    'sched-tbd.surrogate
+   'sutil  'sched-tbd.sutil
+   'schema 'sched-tbd.schema
+   'sdb    'sched-tbd.system-db
+   ;;'iview  'sched-tbd.tools.interview
+   'orch   'sched-tbd.tools.orch.core
+   'dsu    'sched-tbd.tools.orch.ds-util
+   'orm    'sched-tbd.tools.iviewr.domain.data.orm
+   ;;'reg    'sched-tbd.tools.registry
+   'surt   'sched-tbd.tools.surrogate
+   'tool-system 'sched-tbd.tool-system
+   'util   'sched-tbd.util
+   ;'warm   'sched-tbd.warm-up
    'tel    'taoensso.telemere
    'openai 'wkok.openai-clojure.api})
 

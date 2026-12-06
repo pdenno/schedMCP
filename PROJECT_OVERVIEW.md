@@ -1,8 +1,8 @@
-# schedMCP Project Overview
+# schedTBD Project Overview
 
 ## Project Purpose
 
-schedMCP is a Model Context Protocol (MCP) implementation of schedulingTBD's Discovery Schema system for manufacturing scheduling. It uses human/machine teaming through conversational interviews to build customized scheduling systems.
+schedTBD is a Model Context Protocol (MCP) implementation of schedulingTBD's Discovery Schema system for manufacturing scheduling. It uses human/machine teaming through conversational interviews to build customized scheduling systems.
 
 ## Key Concepts
 
@@ -44,6 +44,6 @@ These documents evolve as the project develops:
 1. Review the current state in `/docs/current-state.md` and plans in `/docs/development-plan.md`
 2. Check known issues and bugs in those documents
 3. Look at Discovery Schema examples in `examples/schedulingTBD/`
-4. Follow patterns in `src/sched_mcp/tools/` (adapted from `examples/sched6/`) for MCP tool implementation
+4. Follow patterns in `src/sched_tbd/tools/` (adapted from `examples/sched6/`) for MCP tool implementation
 
 This project is actively evolving. Always check the living documents in `/docs/` for the most current information.

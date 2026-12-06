@@ -1,20 +1,20 @@
 #!/bin/bash
-# Start the schedMCP server
+# Start the schedTBD server
 
 # Check if required environment variables are set
-if [ -z "$SCHED_MCP_DB" ]; then
-    echo "Error: SCHED_MCP_DB environment variable is not set."
+if [ -z "$SCHEDTBD_DB" ]; then
+    echo "Error: SCHEDTBD_DB environment variable is not set."
     echo "Please set it to the directory where you want to store scheduling databases."
-    echo "Example: export SCHED_MCP_DB=/opt/scheduling"
+    echo "Example: export SCHEDTBD_DB=/opt/scheduling"
     exit 1
 fi
 
 # Create database directories if they don't exist
-mkdir -p "$SCHED_MCP_DB/projects"
-mkdir -p "$SCHED_MCP_DB/system"
+mkdir -p "$SCHEDTBD_DB/projects"
+mkdir -p "$SCHEDTBD_DB/system"
 
-echo "Starting schedMCP server..."
-echo "Database directory: $SCHED_MCP_DB"
+echo "Starting schedTBD server..."
+echo "Database directory: $SCHEDTBD_DB"
 
 # Run the server
-clojure -M -m sched-mcp.main
+clojure -M -m sched-tbd.main

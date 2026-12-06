@@ -41,7 +41,7 @@
 **Workaround from REPL**:
 ```clojure
 ;; Reload namespace
-(require '[sched-mcp.tools.iviewr-tools] :reload)
+(require '[sched-tbd.tools.iviewr-tools] :reload)
 
 ;; Update server config
 (alter-var-root #'mcp/server-config
@@ -66,7 +66,7 @@
 
 **Debug**:
 ```clojure
-(require '[sched-mcp.db :as db])
+(require '[sched-tbd.db :as db])
 (db/list-all-dbs)  ; Check registration
 (db/db-info :your-db-id)  ; Check connection
 ```
@@ -76,7 +76,7 @@
 From REPL:
 ```clojure
 ;; Direct tool testing
-(require '[sched-mcp.tools.iviewr-tools :as tools])
+(require '[sched-tbd.tools.iviewr-tools :as tools])
 (tools/start-interview-tool {:project_name "Test" :domain "test"})
 
 ;; Check logs
@@ -85,7 +85,7 @@ From REPL:
 
 ## File Locations
 
-- MCP server log: `~/.config/Claude/logs/mcp-server-schedmcp.log`
+- MCP server log: `~/.config/Claude/logs/mcp-server-schedtbd.log`
 - Agent log: `./logs/agents-log.edn`
 - Error output: `./logs/mcp-stderr.log`
 - Wrapper script: `./bin/mcp-clean.sh`

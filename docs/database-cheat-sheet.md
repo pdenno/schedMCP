@@ -4,8 +4,8 @@ Quick reference for database exploration after restart. There are two DBs. Names
 
 ## Load the utilities
 ```clojure
-(require '[sched-mcp.system-db :as sdb] :reload)
-(require '[sched-mcp.projectdb :as pdb] :reload)
+(require '[sched-tbd.system-db :as sdb] :reload)
+(require '[sched-tbd.projectdb :as pdb] :reload)
 ```
 ## Common inspection tasks
 
@@ -32,7 +32,7 @@ You can use the `clojure_eval` tool anywhere to inspect DBs as you like, however
 
 ```clojure
 (require '[datahike.api :as d])
-(require '[sched-mcp.sutil :as sutil])
+(require '[sched-tbd.sutil :as sutil])
 
 ;; Get connection
 (def conn (sutil/connect-atm :post-restart-brewery))

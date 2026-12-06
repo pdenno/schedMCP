@@ -1,11 +1,11 @@
 (ns develop.eval-tool
-  "A DEV-ONLY MCP tool that reads and evaluates Clojure in the running schedMCP JVM. Adapted from sched6.
+  "A DEV-ONLY MCP tool that reads and evaluates Clojure in the running schedTBD JVM. Adapted from sched6.
    This replaces clojure-mcp's clojure_eval for MCP clients (e.g. Claude Desktop) during development;
    it is in-process, so it sees live system state directly.
 
    SAFETY: this is arbitrary code execution. It lives under env/tools on purpose -- it is only
    on the classpath with the :dev or :stdio alias, and it is registered here (NOT in
-   sched-mcp.mcp-util/mcp-components, which is in src and always loaded). Never wire it into src;
+   sched-tbd.mcp-util/mcp-components, which is in src and always loaded). Never wire it into src;
    never enable it on an exposed server.
 
    Enable in a dev REPL after the MCP server is up:
@@ -16,8 +16,8 @@
    [clojure.string :as str]
    [mount.core :refer [defstate]]
    [promesa.core :as p]
-   [sched-mcp.mcp-core :as mcore]
-   [sched-mcp.mcp-util :as mutil]))
+   [sched-tbd.mcp-core :as mcore]
+   [sched-tbd.mcp-util :as mutil]))
 
 (def default-ns "user")
 (def default-timeout-ms 30000)
@@ -79,7 +79,7 @@
 
 (def dev-eval-tool-map
   {:name "dev_eval"
-   :description (str "DEV: read and evaluate Clojure in the running schedMCP JVM. "
+   :description (str "DEV: read and evaluate Clojure in the running schedTBD JVM. "
                      "Returns {:ns :value :out} on success (value is pr-str'd, :out is captured stdout), "
                      "or {:error ...} on exception/timeout. Evaluates in the '" default-ns "' namespace by default.")
    :schema dev-eval-schema

@@ -1,8 +1,8 @@
-# schedMCP Development Plan - Phase 3 and Beyond
+# schedTBD Development Plan - Phase 3 and Beyond
 
 ## Executive Summary
 
-This document outlines the development plan for schedMCP, focusing on Phase 2.5 Discovery Schema flow, 2.6 Improving the ds-combine! methods used to combine SCRs to an ASCR, and then thoughts about Phase 3 development.
+This document outlines the development plan for schedTBD, focusing on Phase 2.5 Discovery Schema flow, 2.6 Improving the ds-combine! methods used to combine SCRs to an ASCR, and then thoughts about Phase 3 development.
 
 **Important Update**: Before implementing advanced features, we need to complete Phase 2.5 - ensuring the core Discovery Schema flow works properly with SCR storage and ASCR aggregation.
 This is a prerequisite for all subsequent phases.
@@ -128,8 +128,8 @@ The system now correctly:
 - ✅ Redesign ds-combine! (now ds-combine) and ds-complete?.
    The dsu/ds-combine! methods were poorly designed. They should take only a SCR and an ASCR and it should return an ASCR.
    There should be no actions on the DBs to make this happen. We'll fix this first. (We'll call it ds-combine (no exclamation mark) since it won't touch the DB.)
-- To Do: Make schedMCP work as stand alone.
-  Currently if you start schedMCP using `clojure -M:dev -m sched-mcp.main` it produces output from startup as below, and then immediate exits.
+- To Do: Make schedTBD work as stand alone.
+  Currently if you start schedTBD using `clojure -M:dev -m sched-tbd.main` it produces output from startup as below, and then immediate exits.
   That's what we coded but not what we want!
   I tried adding a promise and await it. Perhaps that helps, but the client is still disconnecting.
   **This is the problem we are currently investigating.**
@@ -139,20 +139,20 @@ The system now correctly:
 - The question: How would we best try the deterministic code dsu/ds-combine and only if dsu/ds-valid? returns false call the agent?
   Perhaps the agent is not an MCP tool, but maybe there a better way with an MCP tool or two?
 
-### 5. "Phase 2.6" Tasks: Using clojure-mcp in sched-mcp
+### 5. "Phase 2.6" Tasks: Using clojure-mcp in sched-tbd
 
 > **Superseded (2026-12-05):** clojure-mcp has been removed. The MCP server is now adapted from `examples/sched6`
 > (`mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`; Java MCP SDK 2.0.0; Streamable HTTP by default, STDIO via the `:stdio` alias).
 > The dev-only `dev_eval` tool (`env/tools/develop/eval_tool.clj`) replaces `clojure_eval`. The notes below are historical.
 
 #### Completed (2025-09-28):
-- ✅ **Fixed integration issues between schedMCP and clojure-mcp:**
-  - Corrected path casing issues in mcp_core.clj (schedMCP → schedMCP)
+- ✅ **Fixed integration issues between schedTBD and clojure-mcp:**
+  - Corrected path casing issues in mcp_core.clj (schedTBD → schedTBD)
   - Updated make-resources and make-prompts functions to use direct function calls instead of resolve
   - Verified all configuration paths are consistent
 
 - ✅ **Verified clojure-mcp tools integration:**
-  - All 17 clojure-mcp tools are loading correctly in schedMCP
+  - All 17 clojure-mcp tools are loading correctly in schedTBD
   - Tools include: LS, read_file, grep, glob_files, think, clojure_inspect_project, clojure_eval, bash, clojure_edit, clojure_edit_replace_sexp, file_edit, file_write, dispatch_agent, architect, code_critique, clojure_edit_agent, scratch_pad
   - Successfully executed comprehensive test suite: 58 tests with 579 assertions - all passing with 0 failures
 
@@ -162,7 +162,7 @@ The system now correctly:
   - Resource tests passing: 8 tests with 51 assertions
 
 - ✅ **Confirmed combined tool registry:**
-  - SchedMCP tools (9): iviewr_formulate_question, iviewr_interpret_response, sys_get_current_ds, orch_get_next_ds, orch_start_ds_pursuit, orch_complete_ds, orch_get_progress, sur_start_expert, sur_answer
+  - SchedTBD tools (9): iviewr_formulate_question, iviewr_interpret_response, sys_get_current_ds, orch_get_next_ds, orch_start_ds_pursuit, orch_complete_ds, orch_get_progress, sur_start_expert, sur_answer
   - Clojure-mcp tools (17): All tools listed above
   - Total: 26 tools successfully registered and available
 
