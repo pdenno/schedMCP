@@ -36,6 +36,8 @@ See `PROJECT_SUMMARY.md` for descriptions of MCP components
    export SCHED_MCP_DB=/path/to/dbs    # Optional: where the system and project DBs are stored (default ./dbs)
    export OPENAI_API_KEY=sk-...        # If using OpenAI for future features
    export NIST_RCHAT=sk-...            # If using NIST RChat
+   # Or configure the model by role, for any OpenAI-compatible endpoint (overrides the vendor settings above):
+   export SCHED_MCP_REASON_BASE_URL=https://api.openai.com/v1 SCHED_MCP_REASON_MODEL=gpt-4o SCHED_MCP_REASON_KEY=sk-...
    ```
 
 ## Installation
@@ -73,6 +75,13 @@ Then connect an MCP client, for example Claude Code: `claude mcp add --transport
 ### STDIO Mode
 `bin/mcp-wrapper.sh` runs `clojure -M:stdio -m sched-mcp.stdio-main`. That starts the server with the STDIO transport, registers the dev-only `dev_eval` tool,
 and starts nREPL on port 7888 so that you can cider-connect to the running system.
+
+### Docker (with OpenClaw)
+`docker/` runs the server in a container alongside an OpenClaw agent gateway, whose browser UI is the orchestrator conversation.
+See `docker/README.md`:
+```bash
+cd docker && cp .env.example .env && $EDITOR .env && docker compose up -d --build
+```
 
 ## Configuring Claude Desktop
 

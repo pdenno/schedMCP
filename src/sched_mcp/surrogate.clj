@@ -102,7 +102,7 @@
             response (llm/query-llm [{:role "system" :content system-prompt}
                                      {:role "user" :content user-prompt}]
                                     :model-class :chat
-                                    :llm-provider @sched-mcp.sutil/default-llm-provider)]
+                                    :llm-provider @llm/default-provider)]
 
         ;; Update session history
         (update-session-history project-id question response)

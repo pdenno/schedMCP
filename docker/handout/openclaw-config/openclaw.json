@@ -1,0 +1,49 @@
+{
+  "gateway": {
+    "mode": "local",
+    "port": 18789,
+    "bind": "lan",
+    "auth": {
+      "mode": "token"
+    }
+  },
+  "mcp": {
+    "servers": {
+      "schedmcp": {
+        "enabled": true,
+        "url": "http://sched-mcp:8090/mcp",
+        "transport": "streamable-http",
+        "connectionTimeoutMs": 15000,
+        "requestTimeoutMs": 900000
+      }
+    }
+  },
+  "agents": {
+    "defaults": {
+      "model": {
+        "primary": "schedmcp/${SCHED_MCP_REASON_MODEL}"
+      },
+      "skipBootstrap": true,
+      "toolProgressDetail": "explain"
+    }
+  },
+  "models": {
+    "mode": "merge",
+    "providers": {
+      "schedmcp": {
+        "api": "openai-completions",
+        "baseUrl": "${SCHED_MCP_REASON_BASE_URL}",
+        "apiKey": "${SCHED_MCP_REASON_KEY}",
+        "models": [
+          {
+            "id": "${SCHED_MCP_REASON_MODEL}",
+            "name": "${SCHED_MCP_REASON_MODEL}",
+            "input": [
+              "text"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

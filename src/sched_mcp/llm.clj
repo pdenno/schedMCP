@@ -11,7 +11,35 @@
 
 ;;; Configuration
 
-(def default-provider (atom :openai))
+;;; Role-based configuration (as in sched6): any endpoint speaking OpenAI's /v1 API.
+;;;   SCHED_MCP_REASON_MODEL, SCHED_MCP_REASON_BASE_URL, SCHED_MCP_REASON_KEY -- the working model
+;;;   SCHED_MCP_MINI_MODEL,   SCHED_MCP_MINI_BASE_URL,   SCHED_MCP_MINI_KEY   -- optional, cheaper
+;;; When SCHED_MCP_REASON_MODEL is set, the default provider is :roles; otherwise it is :openai.
+;;; Model class :mini uses the MINI settings if SCHED_MCP_MINI_MODEL is set; every other class uses REASON.
+(defn- env [n] (not-empty (System/getenv n)))
+
+(defn- role-var [role suffix] (str "SCHED_MCP_" (str/upper-case (name role)) "_" suffix))
+
+(defn roles-configured?
+  "True when SCHED_MCP_REASON_MODEL is set."
+  []
+  (some? (env (role-var :reason "MODEL"))))
+
+(defn- model-class->role
+  [model-class]
+  (if (and (= model-class :mini) (env (role-var :mini "MODEL"))) :mini :reason))
+
+(defn- role-base-url
+  "The base URL for the role. Refuse a value that isn't a URL; a key pasted here would get logged."
+  [role]
+  (when-let [v (env (role-var role "BASE_URL"))]
+    (when-not (re-matches #"(?i)https?://.*" v)
+      (throw (ex-info (str (role-var role "BASE_URL") " is not a URL -- it must start with http:// or https://."
+                           " A key belongs in " (role-var role "KEY") ".")
+                      {:variable (role-var role "BASE_URL")})))
+    v))
+
+(def default-provider (atom (if (roles-configured?) :roles :openai)))
 
 (def model-config
   "Model configurations by provider and class"
@@ -26,16 +54,21 @@
 ;;; Credentials (from sutil)
 
 (defn api-credentials
-  "Get API credentials for provider"
-  [provider]
-  (case provider
-    :openai {:api-key (System/getenv "OPENAI_API_KEY")}
-    :azure {:api-key (System/getenv "AZURE_OPENAI_API_KEY")
-            :api-endpoint "https://myopenairesourcepod.openai.azure.com"
-            :impl :azure}
-    :meta {:api-key (System/getenv "NIST_RCHAT")
-           :api-endpoint "https://rchat.nist.gov/api"}
-    (throw (ex-info "Unknown LLM provider" {:provider provider}))))
+  "Get API credentials for provider. For :roles, the model class picks the role."
+  ([provider] (api-credentials provider :chat))
+  ([provider model-class]
+   (case provider
+     :roles (let [role (model-class->role model-class)
+                  base-url (role-base-url role)]
+              (cond-> {:api-key (or (env (role-var role "KEY")) "none")} ; Some endpoints need no key.
+                base-url (assoc :api-endpoint base-url)))
+     :openai {:api-key (System/getenv "OPENAI_API_KEY")}
+     :azure {:api-key (System/getenv "AZURE_OPENAI_API_KEY")
+             :api-endpoint "https://myopenairesourcepod.openai.azure.com"
+             :impl :azure}
+     :meta {:api-key (System/getenv "NIST_RCHAT")
+            :api-endpoint "https://rchat.nist.gov/api"}
+     (throw (ex-info "Unknown LLM provider" {:provider provider})))))
 
 ;;; Core LLM Interface
 
@@ -43,7 +76,9 @@
   "Get model name for class and provider"
   ([model-class] (pick-model model-class @default-provider))
   ([model-class provider]
-   (or (get-in model-config [provider model-class])
+   (or (if (= provider :roles)
+         (env (role-var (model-class->role model-class) "MODEL"))
+         (get-in model-config [provider model-class]))
        (throw (ex-info "No model configured"
                        {:provider provider :class model-class})))))
 
@@ -60,7 +95,7 @@
                  {:model (pick-model model-class llm-provider)
                   :response_format response-format
                   :messages messages}
-                 (api-credentials llm-provider))
+                 (api-credentials llm-provider model-class))
                 :choices
                 first
                 :message
@@ -75,7 +110,7 @@
    messages - vector of {:role :content} maps
    Options:
    - :model-class - :chat (default), :mini, :extract, :reason
-   - :provider - :openai (default) or :azure
+   - :provider - :roles (default when SCHED_MCP_REASON_MODEL is set), :openai (otherwise), :azure or :meta
    - :temperature - 0-2, default 0.7
    - :response-format - nil or {:type 'json_object'}
    - :max-tokens - max response length
@@ -85,7 +120,7 @@
                :or {model-class :chat
                     provider @default-provider
                     temperature 0.7}}]
-  (let [creds (api-credentials provider)
+  (let [creds (api-credentials provider model-class)
         model (pick-model model-class provider)
         params (cond-> {:model model
                         :messages messages

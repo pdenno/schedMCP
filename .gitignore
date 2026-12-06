@@ -42,3 +42,7 @@ resources/public/js/
 .DS_Store
 
 opt/
+
+# Docker secrets
+docker/.env
+docker/handout/.env
