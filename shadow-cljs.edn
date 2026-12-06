@@ -1,0 +1,14 @@
+;;; The expert panel. Jetty (sched-tbd.mcp-http) serves resources/public at the MCP port;
+;;; shadow only compiles into resources/public/js and drives hot reload.
+;;;   npm install          (once)
+;;;   npx shadow-cljs watch frontend
+{:deps   {:aliases [:app]}
+ :nrepl  {:port 7002}
+ :builds {:frontend
+          {:target     :browser
+           :output-dir "resources/public/js"
+           :asset-path "/panel/js"
+           :modules    {:app {:entries [sched-tbd-app.core]
+                              :init-fn sched-tbd-app.core/start}}
+           :devtools   {:after-load  sched-tbd-app.core/start
+                        :before-load sched-tbd-app.core/stop}}}}

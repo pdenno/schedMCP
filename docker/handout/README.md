@@ -1,8 +1,8 @@
 # schedTBD: quick start
 
-schedTBD interviews you, or a simulated expert, about a manufacturing scheduling problem. You talk to
-an AI orchestrator in a browser. The orchestrator uses schedTBD's tools to pick topics, ask
-questions and record what it learns.
+schedTBD interviews you, or a simulated expert, about a manufacturing scheduling problem. You work
+in a browser panel, with two assistants: Your Design Partner, which interviews you and records what it
+learns, and The Concierge, which answers questions about the system and the project.
 
 You need Docker with Compose v2, and access to an LLM endpoint that speaks OpenAI's `/v1` API
 (OpenAI itself, or a vLLM or Ollama server).
@@ -25,9 +25,12 @@ The first start pulls two images and takes a minute or two.
 
 ## Use
 
-Open <http://localhost:18789> and paste your gateway token when asked. Ask the orchestrator to start
-an interview about your production scheduling. Or, to watch it work without answering questions
-yourself, ask it to interview a surrogate expert (for example, one for a craft brewery).
+Open <http://localhost:8090/panel/>, choose **New project**, and name it after your plant or product
+line. Then tell Your Design Partner to start the interview, and answer its questions in your own words.
+
+To watch it work without answering questions yourself, open OpenClaw's Control UI at
+<http://localhost:18789> (paste your gateway token when asked) and ask it to interview a surrogate
+expert, for example one for a craft brewery.
 
 ## Files
 

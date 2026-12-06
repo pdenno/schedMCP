@@ -69,7 +69,7 @@
   (let [ids (d/q '[:find [?msg-id] :where [_ :message/id ?msg-id]] @(connect-atm pid))]
     (if (empty? ids) 0 (apply max ids))))
 
-(declare get-active-DS-id conversation-exists?)
+(declare get-active-DS-id conversation-exists? surrogate-project?)
 
 ;;; See "Map forms" at https://docs.datomic.com/pro/transactions/transactions.html
 ;;; This is typical: You get the eid of the thing you want to add properties to.
@@ -81,7 +81,7 @@
    Note that this doesn't handle :message/answers-question. That is typically done with update-msg."
   [{:keys [pid cid from content table code tags pursuing-DS]}]
   (assert (keyword? cid))
-  (assert (#{:system :human :surrogate :developer-injected} from))
+  (assert (#{:system :human :surrogate :developer-injected :concierge :orchestrator} from))
   (assert (string? content))
   (assert (not= content "null"))
   (if-let [conn (connect-atm pid)]
@@ -144,6 +144,45 @@
       ;; Transact all the info attributes
       (d/transact (connect-atm pid) {:tx-data [(merge {:db/id eid} info)]}))
     (log! :warn (str "Could not find msg for update-msg: pid = " pid " cid = " cid " mid = " mid))))
+
+;;; Messages from the expert panel that are addressed to The Concierge or Your Design Partner rather than
+;;; answering an interview question. They are :from :human, so the interviewer must skip them.
+(def aside-tags #{:to-concierge :to-design-partner})
+
+(defn aside?
+  "True if the message is an aside: an expert's message to The Concierge or Your Design Partner, or their reply."
+  [msg]
+  (boolean (or (some aside-tags (:message/tags msg))
+               (#{:concierge :orchestrator} (:message/from msg)))))
+
+(defn get-all-messages
+  "Return every message of the project, across its conversations, sorted by :message/id.
+   Each message also has :message/conversation, the cid of the conversation it belongs to."
+  [pid]
+  (->> (d/q '[:find ?cid (pull ?m [*])
+              :where
+              [?c :conversation/id ?cid]
+              [?c :conversation/messages ?m]]
+            @(connect-atm pid))
+       (mapv (fn [[cid m]] (-> m (dissoc :db/id) (assoc :message/conversation cid))))
+       (sort-by :message/id)
+       vec))
+
+(defn project-summaries
+  "Return a vector of maps {:id :name :msg-cnt :last-time :surrogate?} for the projects whose DBs exist,
+   most recently active first. Used by the expert panel's project chooser."
+  []
+  (->> (for [pid (sdb/list-projects)
+             :when (connect-atm pid :error? false)]
+         (let [conn @(connect-atm pid)
+               times (d/q '[:find [?t ...] :where [_ :message/time ?t]] conn)]
+           {:id pid
+            :name (d/q '[:find ?n . :where [_ :project/name ?n]] conn)
+            :msg-cnt (count times)
+            :last-time (when (seq times) (apply max-key #(.getTime ^java.util.Date %) times))
+            :surrogate? (boolean (surrogate-project? pid))}))
+       (sort-by #(some-> (:last-time %) .getTime) #(compare %2 %1))
+       vec))
 
 ;;; --------------------------------------- Conversations ---------------------------------------------------------------------
 (defn conversation-exists?

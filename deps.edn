@@ -30,7 +30,9 @@
         io.modelcontextprotocol.sdk/mcp {:mvn/version "2.0.0"}
         ;; Jetty 12 (ee10) hosts HttpServletStreamableServerTransportProvider, which is a jakarta.servlet HttpServlet.
         org.eclipse.jetty/jetty-server {:mvn/version "12.0.16"}
-        org.eclipse.jetty.ee10/jetty-ee10-servlet {:mvn/version "12.0.16"}}
+        org.eclipse.jetty.ee10/jetty-ee10-servlet {:mvn/version "12.0.16"}
+        ;; The expert panel's websocket (/ws). The Jetty-native API, whose listener is an interface we can reify.
+        org.eclipse.jetty.ee10.websocket/jetty-ee10-websocket-jetty-server {:mvn/version "12.0.16"}}
 
  ;;; Development (Streamable HTTP, the default transport):
  ;;;  1) clojure -M:dev   (starts nREPL on port 7888; or C-c M-j in emacs)
@@ -41,7 +43,13 @@
  ;;;  That also starts nREPL on port 7888 so you can cider-connect to the running system.
 
 ;; See .dir-locals.el for some defaults on CIDER C-c M-j
- :aliases {:dev
+ :aliases {:app ; The expert panel (ClojureScript), used by shadow-cljs.edn. See package.json and src/app.
+           {:extra-paths ["src/app"]
+            :extra-deps {thheller/shadow-cljs         {:mvn/version "3.5.3"}
+                         lilactown/helix              {:mvn/version "0.2.2"}
+                         applied-science/js-interop   {:mvn/version "0.4.2"}}}
+
+           :dev
            {:extra-paths ["src" "test" "env/dev" "env/tools"] ; env/tools = dev_eval tool and stdio-main.
             :jvm-opts ["-Djdk.attach.allowAttachSelf"]
             :extra-deps {cider/cider-nrepl {:mvn/version "0.64.1"}

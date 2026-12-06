@@ -1,39 +1,55 @@
 # Dockerized schedTBD
 
-Two containers, adapted from `examples/sched6/docker`.
+Two containers, adapted from `examples/sched6/docker`, and two things you can open in a browser.
 
 ```
                         ┌──────────────────────┐
-  you ──► :18789 ──────►│  openclaw            │   the orchestrator: you talk to it, it calls
+  you ──► :18789 ──────►│  openclaw            │   the orchestrator (Your Design Partner): it calls
           Control UI    │  (agent runtime)     │   schedTBD's orch_/iviewr_/sur_ tools
-                        └──────────┬───────────┘
-                                   │ MCP over the private network
-                                   ▼  http://sched-tbd:8090/mcp
-                        ┌──────────────────────┐
-                        │  sched-tbd           │   the engine: Discovery Schemas, project DBs,
-                        │  (this repository)   │   interviewer and surrogate-expert LLM calls
+                        └──────┬───────────────┘
+                MCP over the   │    ▲ the panel's requests to Your Design Partner
+              private network  │    │ (/v1/chat/completions, gateway token)
+       http://sched-tbd:8090/mcp    │
+                               ▼    │
+                        ┌───────────┴──────────┐
+  you ──► :8090 ───────►│  sched-tbd           │   the engine: Discovery Schemas, project DBs,
+          /panel/       │  (this repository)   │   interviewer, surrogate expert, The Concierge
                         └──────────────────────┘
 ```
 
 * **sched-tbd** — built from this repository and run as `clojure -M -m sched-tbd.main`. It serves MCP
-  **Streamable HTTP** at `/mcp` on port 8090 (`:mcp-transport :streamable` in `config.edn`).
-* **openclaw** — the agent that drives schedTBD's tools. Its **Control UI** on 18789 is where you talk
-  to the orchestrator.
+  **Streamable HTTP** at `/mcp` on port 8090 (`:mcp-transport :streamable` in `config.edn`), and the
+  **expert panel** at `/panel/` with its websocket at `/ws`.
+* **openclaw** — the agent that drives schedTBD's tools. Its **Control UI** on 18789 is an operator
+  console onto the same orchestrator.
 
-Unlike sched6, there is no expert panel, no Ollama and no MiniZinc/OR-Tools, because schedTBD doesn't
-use them yet. A human expert answers interview questions in the OpenClaw chat. Alternatively, the
-`sur_` tools can simulate an expert.
+**The expert panel** (<http://localhost:8090/panel/>) is where a manufacturer works. They choose or
+create a project, then:
+
+* **Tell Your Design Partner** what they want done, such as "start the interview". schedTBD forwards
+  the request to the orchestrator in OpenClaw, so the gateway token never reaches the browser.
+* **Answer interview questions.** The orchestrator puts each question to the person in the panel with
+  the `iviewr_ask_expert` tool, which waits for their reply.
+* **Ask The Concierge** about the system or what has been said. It reads the project but changes
+  nothing.
+
+Unlike sched6 there is no MiniZinc pane, no Ollama and no MiniZinc/OR-Tools yet.
 
 ## Quick start
 
 ```bash
+npm install                          # once (or copy node_modules from a sched6 checkout)
+npx shadow-cljs release frontend     # builds the panel into resources/public/js
 cd docker
 cp .env.example .env
 $EDITOR .env                         # SCHEDTBD_REASON_*, OPENCLAW_GATEWAY_TOKEN
 docker compose up -d --build
 ```
 
-Then open <http://localhost:18789>, the OpenClaw Control UI, and talk to the orchestrator there.
+Then open <http://localhost:8090/panel/>.
+
+The panel build is **not** optional: `resources/public/js` is git-ignored, so without it the image
+ships an empty panel.
 
 The compose file declares both `build:` and `image:`. `--build` builds locally and tags the result
 with the pinned image name; without it, compose pulls the published image. Use `docker/build.sh`
@@ -89,7 +105,7 @@ and loads the Discovery Schemas into it.
 | Port | Bound to | Service |
 |---|---|---|
 | 18789 | 127.0.0.1 | OpenClaw Control UI + gateway (token-authenticated) |
-| 8090 | 127.0.0.1 | schedTBD MCP at `/mcp`, **unauthenticated**, loopback only |
+| 8090 | 127.0.0.1 | schedTBD MCP at `/mcp`, the expert panel at `/panel/` and its websocket at `/ws` — **unauthenticated**, loopback only |
 
 You can move either host port with `SCHEDTBD_HOST_PORT` and `OPENCLAW_HOST_PORT` in `docker/.env`.
 That is useful when a development REPL already holds 8090. Inside the container, the engine always
@@ -97,18 +113,19 @@ listens on 8090.
 
 Compose sets `SCHEDTBD_MCP_HOST=0.0.0.0` **only because** a published port arrives from the Docker
 bridge rather than from the container's own loopback. The publish `127.0.0.1:8090:8090` is what
-keeps `/mcp` off the network. **Do not change it to `8090:8090`**, because that would put an
-unauthenticated tool runner on the network.
+keeps `/mcp` and `/panel/` off the network. **Do not change it to `8090:8090`**, because that would
+put an unauthenticated tool runner on the network. Anyone who can reach the panel can also drive the
+orchestrator, and can set an API key through `POST /panel/api/keys` (keys are never revealed).
 
 ## Handy commands
 
 ```bash
 docker compose logs -f sched-tbd
-docker compose exec openclaw openclaw mcp probe     # expect: schedtbd: 10 tools, resources, prompts
+docker compose exec openclaw openclaw mcp probe     # expect: schedtbd: 11 tools, resources, prompts
 claude mcp add --transport http schedtbd-docker http://localhost:8090/mcp   # a local MCP client
 ```
 
-To reset all schedTBD data (the compose project is named `schedtbd`, so volume names carry that
+To reset all schedTBD data (the compose project is named `sched-tbd`, so volume names carry that
 prefix):
 
 ```bash
@@ -128,5 +145,9 @@ pushed (`docker/build.sh <version> --push`) before the handout works. See `hando
   on `orch_get_progress`) in `mcp_util/create-async-tool` would remove the approval prompts.
 * **Orchestrator guidance.** `resources/mcp-orchestrator-guide.md` is not yet an MCP resource, so
   OpenClaw's agent learns the workflow only from tool descriptions.
-* **No Open WebUI and no `/v1/chat/completions`.** Unlike sched6's config, `openclaw.json` does not
-  enable the gateway's chat-completions endpoint, because nothing here uses it.
+* **Progress while Your Design Partner works.** OpenClaw's stream doesn't report the tools it calls,
+  so the panel shows elapsed time but not the steps. The engine log has them:
+  `docker compose logs sched-tbd | grep "MCP tool"`.
+* **A slow answer.** OpenClaw gives an MCP tool call 15 minutes (`requestTimeoutMs` in
+  `openclaw.json`). If the expert takes longer to answer, `iviewr_ask_expert` fails on OpenClaw's
+  side, and the orchestrator has to ask again.

@@ -6,6 +6,7 @@
    [clojure.java.io]
    [clojure.string :as str]
    [mount.core :refer [defstate]]
+   [sched-tbd.secrets :as secrets]
    [sched-tbd.util :refer [log!]]
    [wkok.openai-clojure.api :as openai]))
 
@@ -60,9 +61,9 @@
    (case provider
      :roles (let [role (model-class->role model-class)
                   base-url (role-base-url role)]
-              (cond-> {:api-key (or (env (role-var role "KEY")) "none")} ; Some endpoints need no key.
+              (cond-> {:api-key (or (secrets/api-key (role-var role "KEY")) "none")} ; Some endpoints need no key.
                 base-url (assoc :api-endpoint base-url)))
-     :openai {:api-key (System/getenv "OPENAI_API_KEY")}
+     :openai {:api-key (secrets/api-key "OPENAI_API_KEY")} ; secrets: the environment, or a key entered in the panel.
      :azure {:api-key (System/getenv "AZURE_OPENAI_API_KEY")
              :api-endpoint "https://myopenairesourcepod.openai.azure.com"
              :impl :azure}

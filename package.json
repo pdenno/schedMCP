@@ -1,0 +1,21 @@
+{
+  "name": "sched-tbd",
+  "version": "1.0.0",
+  "description": "schedTBD expert panel — the UI a human expert answers interview questions in.",
+  "scripts": {
+    "panel": "shadow-cljs watch frontend",
+    "release": "shadow-cljs release frontend"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.0",
+    "@mui/material": "^6.4.5",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "shadow-cljs": "^3.5.3"
+  },
+  "author": "Peter Denno",
+  "license": "ISC"
+}

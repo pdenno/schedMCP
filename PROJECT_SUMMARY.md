@@ -32,6 +32,7 @@ The Orchestrator manages of interview; it dynamically choose the next topic to b
 #### Interview Tools
 - `iviewr_formulate_question` - Use a discovery schema to formulate a question to pose to a human or AI scheduling expert.
 - `iviewr_interpret_response` - Interpret the response from the expert into a Schema-Conforming Response (SCR).
+- `iviewr_ask_expert` - Put a question to the human expert in the expert panel and wait for the answer (the human counterpart of `sur_answer`).
 
 #### Orchestration Tools
 - `orch_get_next_ds` - Choose a Discovery Schema (discussion topic) for delegation of interviewing to the interviewer.
@@ -46,6 +47,13 @@ The Orchestrator manages of interview; it dynamically choose the next topic to b
 
 #### General Use Query Tools
 - `sys_get_current_ds` - Check current Discovery Schema and aggregated knowledge (ASCR)
+
+### The Expert Panel
+
+A browser UI served by the MCP server at `http://localhost:8090/panel/`, adapted from sched6's. ClojureScript (helix + MUI) in `src/app/`, built by shadow-cljs into `resources/public/js`.
+Server side: `ws.clj` (websocket `/ws`), `panel.clj` (files and HTTP API), `concierge.clj` (The Concierge, a read-only LLM assistant),
+`orchestrator.clj` (Your Design Partner: forwards panel requests to the orchestrator in OpenClaw), `secrets.clj` (API keys entered in the panel, held in memory only).
+Panel messages to The Concierge or Your Design Partner are stored as asides (`pdb/aside?`), which the interviewer skips.
 
 ### Development Tools
 

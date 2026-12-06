@@ -90,7 +90,7 @@
           (is (contains? result :available_ds))
           (is (= 4 (:total_available result)))
           (is (= 0 (:completed_count result)))
-          (is (= "warm-up-with-challenges" (:current_active_ds result)))
+          (is (= "process/warm-up-with-challenges" (:current_active_ds result)))
           (is (= "conv-456" (:current_conversation result)))
           (is (true? (:recommendation_needed result)))
           (is (true? (:orchestrator_guide_available result))))))
@@ -159,7 +159,7 @@
                        :ds-id "process/warm-up-with-challenges"
                        :budget 10})]
           (is (map? result))
-          (is (= "warm-up-with-challenges" (:ds_id result)))
+          (is (= "process/warm-up-with-challenges" (:ds_id result)))
           (is (= "Learn about manufacturing process and challenges"
                  (:interview_objective result)))
           (is (= 10 (:budget result)))

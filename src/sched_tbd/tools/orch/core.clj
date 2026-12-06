@@ -1,7 +1,6 @@
 (ns sched-tbd.tools.orch.core
   "Orchestrator tools for managing Discovery Schema flow"
   (:require
-   [clojure.data.json :as json]
    [mount.core :refer [defstate]]
    [sched-tbd.mcp-core :as mcore]
    [sched-tbd.mcp-util :as mutil]
@@ -75,9 +74,9 @@
                                            (contains? in-progress-ds ds-id) "in-progress"
                                            (= current-ds ds-id) "active"
                                            :else "not-started")]
-                              {:ds_id (if (keyword? ds-id) (name ds-id) (str ds-id))
+                              {:ds_id (tool-system/ds-id->str ds-id)
                                :status status
-                               :interview_objective (get-in ds-info [:DS :interview-objective])
+                               :interview_objective (:interview-objective ds-info)
                                :budget_remaining (when ascr (:ascr/budget-left ascr))
                                :ascr_summary (when ascr
                                                (dissoc (:ascr/dstruct ascr) :comment))}))
@@ -87,12 +86,12 @@
       {:available_ds ds-details
        :completed_count (count completed-ds)
        :total_available (count all-ds)
-       :current_active_ds (when current-ds (if (keyword? current-ds) (name current-ds) current-ds))
+       :current_active_ds (when current-ds (tool-system/ds-id->str current-ds))
        :current_conversation (name cid)
        :project_ASCRs (into {}
                             (map (fn [ds-id]
                                    (let [ascr (pdb/get-ASCR pid ds-id)]
-                                     [(if (keyword? ds-id) (name ds-id) (str ds-id)) (:ascr/dstruct ascr)]))
+                                     [(tool-system/ds-id->str ds-id) (:ascr/dstruct ascr)]))
                                  project-ascrs))
        :recommendation_needed true
        :orchestrator_guide_available true})
@@ -147,7 +146,7 @@
                                :ascr/budget-left (double budget)}])))
 
         ;; Return info about the DS
-        {:ds_id (name ds-id-kw)
+        {:ds_id (tool-system/ds-id->str ds-id-kw)
          :interview_objective (:interview-objective ds)
          :ds_template (:DS ds) ; The DS structure itself, not nested under EADS
          :budget budget
@@ -234,7 +233,7 @@
      :error true}
 
     (:available_ds result)
-    {:result [(json/write-str
+    {:result [(tool-system/write-json
                {:message-type "orchestration-status"
                 :available_ds (:available_ds result)
                 :completed_count (:completed_count result)
@@ -247,7 +246,7 @@
      :error false}
 
     :else
-    {:result [(json/write-str result)]
+    {:result [(tool-system/write-json result)]
      :error false}))
 
 (defmethod tool-system/format-results :start-ds-pursuit [_ result]
@@ -257,7 +256,7 @@
      :error true}
 
     (:ds_id result)
-    {:result [(json/write-str
+    {:result [(tool-system/write-json
                {:message-type "ds-pursuit-started"
                 :ds_id (:ds_id result)
                 :interview_objective (:interview_objective result)
@@ -267,7 +266,7 @@
      :error false}
 
     :else
-    {:result [(json/write-str result)]
+    {:result [(tool-system/write-json result)]
      :error false}))
 
 (defmethod tool-system/format-results :complete-ds [_ result]
@@ -277,7 +276,7 @@
      :error true}
 
     (:success result)
-    {:result [(json/write-str
+    {:result [(tool-system/write-json
                {:message-type "ds-completed"
                 :success (:success result)
                 :ds_id (:ds_id result)
@@ -286,7 +285,7 @@
      :error false}
 
     :else
-    {:result [(json/write-str result)]
+    {:result [(tool-system/write-json result)]
      :error false}))
 
 (defmethod tool-system/format-results :get-progress [_ result]
@@ -297,7 +296,7 @@
 
     ;; Progress result structure varies, so just pass it through as JSON
     :else
-    {:result [(json/write-str
+    {:result [(tool-system/write-json
                (merge {:message-type "interview-progress"}
                       result))]
      :error false}))

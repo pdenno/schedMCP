@@ -76,10 +76,22 @@ Then connect an MCP client, for example Claude Code: `claude mcp add --transport
 `bin/mcp-wrapper.sh` runs `clojure -M:stdio -m sched-tbd.stdio-main`. That starts the server with the STDIO transport, registers the dev-only `dev_eval` tool,
 and starts nREPL on port 7888 so that you can cider-connect to the running system.
 
+### The Expert Panel
+With the Streamable HTTP transport, the server also serves a browser UI at `http://localhost:8090/panel/`, where a human expert
+chooses or creates a project, answers interview questions (put to them by the `iviewr_ask_expert` tool), asks The Concierge about the
+system and the project, and asks Your Design Partner (the orchestrator, when it runs in OpenClaw) to do things.
+The panel is ClojureScript in `src/app/`. Build it once, and rebuild after changing it:
+```bash
+npm install                          # once (or copy node_modules from a sched6 checkout)
+npx shadow-cljs release frontend     # or `npx shadow-cljs watch frontend` while developing it
+```
+Your Design Partner needs `OPENCLAW_URL` and `OPENCLAW_GATEWAY_TOKEN` in the server's environment; without them the panel says it isn't available.
+
 ### Docker (with OpenClaw)
-`docker/` runs the server in a container alongside an OpenClaw agent gateway, whose browser UI is the orchestrator conversation.
+`docker/` runs the server in a container alongside an OpenClaw agent gateway, which runs Your Design Partner.
 See `docker/README.md`:
 ```bash
+npx shadow-cljs release frontend
 cd docker && cp .env.example .env && $EDITOR .env && docker compose up -d --build
 ```
 

@@ -1,6 +1,7 @@
 # schedTBD: MCP engine + OpenClaw agent gateway (adapted from examples/sched6/docker).
-# OpenClaw's Control UI (port 18789) is where the user talks to the orchestrator, which drives
-# schedTBD's orch_/iviewr_/sur_ tools.
+# The expert panel that schedTBD serves at :8090/panel/ is where the user works: the interview, The Concierge,
+# and Your Design Partner (the orchestrator in OpenClaw, reached through schedTBD). OpenClaw's own Control UI
+# (port 18789) is an operator console onto the same orchestrator.
 # Secrets and tokens come from .env -- copy .env.example to .env first.
 #   cp .env.example .env && $EDITOR .env && docker compose up -d
 name: sched-tbd
@@ -14,6 +15,10 @@ services:
     environment:
       - SCHEDTBD_DB=/data/sched-tbd
       - SCHEDTBD_MCP_HOST=0.0.0.0
+      # The panel reaches the orchestrator through schedTBD, so the gateway token stays out of the browser.
+      # It is operator-grade: anything that can reach the panel can drive the agent.
+      - OPENCLAW_URL=http://openclaw:18789
+      - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN:?set OPENCLAW_GATEWAY_TOKEN in .env}
       # Models are configured by role, not vendor (see src/sched_tbd/llm.clj). Only *_KEY is secret.
       - SCHEDTBD_REASON_MODEL=${SCHEDTBD_REASON_MODEL:?set SCHEDTBD_REASON_MODEL in .env}
       - SCHEDTBD_REASON_BASE_URL=${SCHEDTBD_REASON_BASE_URL:-}
@@ -25,12 +30,12 @@ services:
       - sched-tbd-db:/data/sched-tbd
       - sched-tbd-logs:/app/logs
     ports:
-      # Loopback only: /mcp is unauthenticated. Handy for `curl` and for pointing a local MCP client at it.
+      # Loopback only: /mcp and /panel/ are unauthenticated. The panel is at http://localhost:8090/panel/.
       # SCHEDTBD_HOST_PORT lets the stack coexist with a development server already on 8090.
       - "127.0.0.1:${SCHEDTBD_HOST_PORT:-8090}:8090"
     healthcheck:
-      # Any HTTP answer (GET /mcp without a session is a 400) means Jetty is serving; no -f on purpose.
-      test: ["CMD-SHELL", "curl -sS -o /dev/null http://127.0.0.1:8090/mcp"]
+      # Checks that the HTTP stack answers, not merely that something holds the port.
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8090/panel/api/keys"]
       interval: 10s
       timeout: 5s
       retries: 30

@@ -2,6 +2,7 @@
   "Core system for defining and registering MCP tools for scheduling domain.
    Adapted from clojure-mcp.tool-system but independent implementation."
   (:require
+   [clojure.data.json :as json]
    [clojure.string :as str]
    [clojure.tools.logging :as log]
    [clojure.walk :as walk]))
@@ -130,6 +131,22 @@
 (def conversation-id-schema
   {:type "string"
    :description "The conversation ID for this interview session"})
+
+(defn write-json
+  "Like clojure.data.json/write-str, but keywords (keys and values, at any depth) keep their namespace:
+   :process/flow-shop is written \"process/flow-shop\", not \"flow-shop\". Use it for tool results,
+   since what a tool returns (e.g. a DS-id) is often passed back to another tool."
+  [x & opts]
+  (apply json/write-str
+         (walk/postwalk #(if (keyword? %) (subs (str %) 1) %) x)
+         :escape-slash false
+         opts))
+
+(defn ds-id->str
+  "A DS-id keyword as the string tools return, keeping its namespace: :process/flow-shop -> \"process/flow-shop\".
+   (name ds-id) would drop the namespace, and (keyword \"flow-shop\") is not a DS-id."
+  [ds-id]
+  (if (keyword? ds-id) (subs (str ds-id) 1) (str ds-id)))
 
 (def ds-id-schema
   {:type "string"

@@ -118,7 +118,7 @@
           (is (= 12345 (get-in result [:question :id])))
           (is (= "What materials do you use?" (get-in result [:question :text])))
           ;; Note: The code uses (name ds-id) so it strips the namespace
-          (is (= "warm-up-with-challenges" (get-in result [:question :ds_id]))))))
+          (is (= "process/warm-up-with-challenges" (get-in result [:question :ds_id]))))))
 
     (testing "execute-tool with DS not found"
       (with-redefs [sdb/get-discovery-schema-JSON (constantly nil)
@@ -306,7 +306,7 @@
                       {:project-id "proj-123"
                        :conversation-id "conv-456"})]
           ;; Note: The code uses (name ds-id) here too
-          (is (= "warm-up" (:ds_id result)))
+          (is (= "process/warm-up" (:ds_id result)))
           (is (= :incomplete (:pursuit_status result))))))
 
     (testing "execute-tool with no active DS"
@@ -333,7 +333,7 @@
 ;;; Test for tool-types
 
 (deftest tool-types-test
-  (testing "lists all three interviewer tools"
-    (is (= 3 (count sut/tool-types)))
-    (is (= #{:formulate-question :interpret-response :get-current-ds}
+  (testing "lists all four interviewer tools"
+    (is (= 4 (count sut/tool-types)))
+    (is (= #{:formulate-question :interpret-response :get-current-ds :ask-expert}
            (set sut/tool-types)))))

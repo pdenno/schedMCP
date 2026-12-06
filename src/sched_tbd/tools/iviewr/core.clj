@@ -12,12 +12,13 @@
    [sched-tbd.system-db :as sdb]
    [sched-tbd.tools.orch.ds-util :as dsu]
    [sched-tbd.tool-system :as tool-system]
-   [sched-tbd.util :refer [alog! log!]]))
+   [sched-tbd.util :refer [alog! log!]]
+   [sched-tbd.ws :as ws]))
 
 ;;; Tools are configured by maps {:tool-type <kw>}; the multimethods of sched-tbd.tool-system dispatch on :tool-type.
 (def tool-types
   "The interviewer tools, registered by the iviewr-tools defstate below."
-  [:formulate-question :interpret-response :get-current-ds])
+  [:formulate-question :interpret-response :get-current-ds :ask-expert])
 
 ;;; Formulate Question Tool
 
@@ -66,7 +67,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                         (#{:human :surrogate} (:message/from msg))
                                         {:expert (:message/content msg)}
                                         :else nil))
-                                    (:conversation/messages conversation))
+                                    (remove pdb/aside? (:conversation/messages conversation)))
               message-history (remove nil? message-history)
 
               ;; Parse the DS JSON to get the proper structure
@@ -94,7 +95,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
           (log! :info (str "Generated question for " ds-id " in " conversation-id " with mid " question-mid))
           {:question {:id question-mid ; Use the actual message ID
                       :text question-text
-                      :ds_id (name ds-id)
+                      :ds_id (tool-system/ds-id->str ds-id)
                       :help (or (:help result)
                                 "Provide detailed information to help complete the schema")}
            :context {:ds_objective (:interview-objective ds-full) ; Use Clojure data structure
@@ -121,7 +122,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                             :pursuing-DS ds-id})]
             {:question {:id fallback-mid
                         :text fallback-text
-                        :ds_id (name ds-id)
+                        :ds_id (tool-system/ds-id->str ds-id)
                         :help "Describe the steps involved in your production process"}
              :context {:ds_objective (:interview-objective ds-full)
                        :fields_remaining (let [ds-fields (dissoc (:DS ds-full) :DS-id)]
@@ -190,7 +191,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                         (#{:human :surrogate} (:message/from msg))
                                         {:expert (:message/content msg)}
                                         :else nil))
-                                    (:conversation/messages conversation))
+                                    (remove pdb/aside? (:conversation/messages conversation)))
               message-history (vec (remove nil? message-history))
 
               ;; Parse the DS JSON
@@ -331,7 +332,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
     (alog! (str "sys_get_current_ds " pid " " cid " " ds-id))
     (if-not ds-id
       {:error "No active DS pursuit found"}
-      {:ds_id (name ds-id)
+      {:ds_id (tool-system/ds-id->str ds-id)
        :ds_template (:ds dstruct)
        :interview_objective (:interview-objective dstruct)
        :current_ascr ascr
@@ -346,14 +347,14 @@ This tool uses LLM reasoning to create natural questions that gather required in
      :error true}
 
     (:question result)
-    {:result [(json/write-str
+    {:result [(tool-system/write-json
                {:message-type "question-generated"
                 :question (:question result)
                 :context (:context result)})]
      :error false}
 
     :else
-    {:result [(json/write-str result)]
+    {:result [(tool-system/write-json result)]
      :error false}))
 
 (defmethod tool-system/format-results :interpret-response [_ result]
@@ -363,7 +364,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
      :error true}
 
     (:scr result)
-    {:result [(json/write-str
+    {:result [(tool-system/write-json
                {:message-type "response-interpreted"
                 :scr (:scr result)
                 :message_id (:message_id result)
@@ -373,7 +374,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
      :error false}
 
     :else
-    {:result [(json/write-str result)]
+    {:result [(tool-system/write-json result)]
      :error false}))
 
 (defmethod tool-system/format-results :get-current-ds [_ result]
@@ -383,7 +384,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
      :error true}
 
     (:ds_id result)
-    {:result [(json/write-str
+    {:result [(tool-system/write-json
                {:message-type "current-ds-status"
                 :ds_id (:ds_id result)
                 :ds_template (:ds_template result)
@@ -393,8 +394,42 @@ This tool uses LLM reasoning to create natural questions that gather required in
      :error false}
 
     :else
-    {:result [(json/write-str result)]
+    {:result [(tool-system/write-json result)]
      :error false}))
+
+;;; Ask Expert Tool -- puts a question to the human expert in the expert panel (/panel/) and waits for the answer.
+
+(defmethod tool-system/tool-name :ask-expert [_]
+  "iviewr_ask_expert")
+
+(defmethod tool-system/tool-description :ask-expert [_]
+  (str "Put a question to the human expert, who answers in the schedTBD expert panel (/panel/?pid=<project_id>), "
+       "and wait for their answer. Use it for projects with a human expert, in place of sur_answer: pass the question "
+       "text from iviewr_formulate_question, then pass the answer to iviewr_interpret_response. "
+       "Fails if the project's panel isn't open, if the expert ends the interview, or if no answer comes within two hours."))
+
+(defmethod tool-system/tool-schema :ask-expert [_]
+  {:type "object"
+   :properties {:project_id tool-system/project-id-schema
+                :question {:type "string"
+                           :description "The question to ask, typically the question text from iviewr_formulate_question"}}
+   :required ["project_id" "question"]})
+
+(defmethod tool-system/validate-inputs :ask-expert [_ inputs]
+  (tool-system/validate-required-params inputs [:project-id :question]))
+
+(defmethod tool-system/execute-tool :ask-expert
+  [_tool-config {:keys [project-id question]}]
+  (let [pid (keyword project-id)]
+    (try
+      {:answer (:text (ws/ask-expert! (name pid) question))}
+      (catch Exception e
+        {:error (or (ex-message e) (str e))}))))
+
+(defmethod tool-system/format-results :ask-expert [_ result]
+  (if (:error result)
+    {:result [(str "The expert did not answer: " (:error result))] :error true}
+    {:result [(tool-system/write-json {:answer (:answer result)})] :error false}))
 
 ;;; Registration with the MCP server (see sched-tbd.mcp-util/load-components!)
 (defstate iviewr-tools

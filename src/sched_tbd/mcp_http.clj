@@ -5,7 +5,9 @@
   (:require
    [sched-tbd.mcp-core :as mcp-core]
    [sched-tbd.mcp-util :refer [json-mapper]]
-   [sched-tbd.util :refer [log!]])
+   [sched-tbd.panel :as panel]
+   [sched-tbd.util :refer [log!]]
+   [sched-tbd.ws :as ws])
   (:import [io.modelcontextprotocol.server.transport HttpServletStreamableServerTransportProvider]
            [org.eclipse.jetty.server Server ServerConnector]
            [org.eclipse.jetty.ee10.servlet ServletContextHandler ServletHolder]))
@@ -21,12 +23,15 @@
 
 (defn- host-on-jetty!
   "Hosts the servlet transport provider on an embedded Jetty server. Returns the Jetty Server.
-   host is the interface to listen on. Nothing here is authenticated -- /mcp will run any tool --
-   so the default is loopback: reachable from this machine and invisible from the network."
+   host is the interface to listen on. Nothing here is authenticated -- /mcp will run any tool and
+   /panel/ will read any project -- so the default is loopback: reachable from this machine and
+   invisible from the network. It also hosts the expert panel: /ws (websocket) and /panel/ (files and API)."
   [^HttpServletStreamableServerTransportProvider provider host port]
   (let [context (doto (ServletContextHandler.)
                   (.setContextPath "/")
                   (.addServlet (ServletHolder. provider) "/*"))
+        _ (ws/add-endpoint! context) ; /ws -- the expert panel's websocket; must be added before the server starts.
+        _ (panel/add-panel! context)  ; /panel/ -- the panel's files and its HTTP API
         server (Server.)
         connector (doto (ServerConnector. server)
                     (.setHost host)

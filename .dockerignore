@@ -14,6 +14,8 @@ examples/
 target/
 classes/
 node_modules/
+.shadow-cljs/
+src/app/
 docker/.env
 docker/openclaw-config/
 docker/handout/

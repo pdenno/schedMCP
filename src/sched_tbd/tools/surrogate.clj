@@ -1,7 +1,6 @@
 (ns sched-tbd.tools.surrogate
   "MCP tools for surrogate expert functionality"
   (:require
-   [clojure.data.json :as json]
    [mount.core :refer [defstate]]
    [sched-tbd.mcp-core :as mcore]
    [sched-tbd.mcp-util :as mutil]
@@ -58,7 +57,7 @@
        :message (.getMessage e)})))
 
 (defmethod tool-system/format-results :sur-start-expert [_ result]
-  {:result [(json/write-str result)]
+  {:result [(tool-system/write-json result)]
    :error (= "error" (:status result))})
 
 ;;; ------------------------------ sur_answer -----------------------------
@@ -95,7 +94,7 @@
        :message (.getMessage e)})))
 
 (defmethod tool-system/format-results :sur-answer [_ result]
-  {:result [(json/write-str result)]
+  {:result [(tool-system/write-json result)]
    :error (= "error" (:status result))})
 
 ;;; ------------------------------ sur_list_briefs -----------------------------
@@ -117,7 +116,7 @@
        :message (.getMessage e)})))
 
 (defmethod tool-system/format-results :sur-list-briefs [_ result]
-  {:result [(json/write-str result)]
+  {:result [(tool-system/write-json result)]
    :error (= "error" (:status result))})
 
 ;;; Registration with the MCP server (see sched-tbd.mcp-util/load-components!)
