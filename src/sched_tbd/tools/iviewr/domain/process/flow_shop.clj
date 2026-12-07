@@ -1,91 +1,76 @@
-(ns sched-tbd.iviewr.domain.process.flow-shop
+(ns sched-tbd.tools.iviewr.domain.process.flow-shop
   "(1) Define a Discovery Schema for questioning about a flow-shop scheduling problem.
        As the case is with flow-shop problems, this structure defines the flow of work through resources.
    (2) Define well-formedness constraints for this structure. These can also be used to check the structures produced by the interviewer."
   (:require
-   [clojure.pprint :refer [cl-format pprint]]
-   [clojure.set :as set]
-   [clojure.spec.alpha :as s]
    [mount.core :as mount :refer [defstate]]
-   [sched-tbd.tools.orch.ds-util :as dsu :refer [ds-valid? ds-combine ds-complete? graph-semantics-ok?]]
-   [sched-tbd.project-db :as pdb]
-   [sched-tbd.sutil :as sutil]
+   [sched-tbd.tools.orch.ds-util :as dsu :refer [annotated-schema]]
    [sched-tbd.system-db :as sdb]
-   [sched-tbd.util :as util :refer [alog!]]))
+   [sched-tbd.util :as util :refer [log!]]))
 
-;;; ToDo: Consider replacing spec with Malli, https://github.com/metosin/malli .
-;;; ToDo: Someday it might make sense to have an agent with strict response format following these specs.
+;;; ============================== Malli Schemas ==============================
 
-(def ^:diag diag (atom nil))
+(def quantity-schema
+  [:map {:closed true}
+   [:units (annotated-schema :string)]
+   [:value-string (annotated-schema :string)]])
 
-(s/def :flow-shop/DS-message (s/keys :req-un [::message-type ::interview-objective ::interviewer-agent ::DS]))
-(s/def ::message-type #(= % :DS-INSTRUCTIONS))
-(s/def ::interview-objective string?)
-(s/def ::interviewer-agent #(= % :process))
+(def thing-with-quantity-schema
+  [:map {:closed true}
+   [:item-id (annotated-schema :string)]
+   [:quantity quantity-schema]])
 
-(s/def ::comment string?) ; About annotations
+(def thing-with-origin-schema
+  [:map {:closed true}
+   [:item-id (annotated-schema :string)]
+   [:from (annotated-schema :string)]])
 
-(s/def ::DS (s/keys :req-un [::process-id ::inputs ::outputs ::resources ::subprocesses]
-                    :opt-un [::duration ::msg-id ::DS-ref ::DS-id]))
-(s/def :flow-shop/graph (s/and graph-semantics-ok? (s/keys :req-un [::inputs ::outputs ::resources ::subprocesses] :opt-un [::duration])))
-(s/def ::DS-id #(= % :process/flow-shop))
+(def thing-schema
+  [:or
+   :string
+   thing-with-quantity-schema
+   thing-with-origin-schema])
 
-;;; We use the 'trick' that :<some-property>/val can be used that to signify a non-namespaced attribute 'val' and a reference to a spec for value of 'val'.
-(s/def ::process (s/keys :req-un [::process-id ::subprocesses] :opt-un [::duration ::inputs ::outputs ::resources]))
-(s/def ::process-id (s/or :normal :process-id/val :annotated ::annotated-process-id))
-(s/def ::annotated-process-id (s/keys :req-un [:process-id/val ::comment]))
-(s/def :process-id/val string?)
+(def input-with-origin-schema
+  [:map {:closed true}
+   [:item-id :string]
+   [:from :string]])
 
-(s/def ::thing (s/or :normal :thing/val :quantified ::thing-with-quantity :originated ::thing-with-origin))
-(s/def ::thing-with-quantity (s/keys :req-un [::item-id ::quantity]))
-(s/def ::thing-with-origin (s/keys :req-un [::item-id ::from]))
-(s/def :thing/val string?)
+(def input-schema
+  [:or
+   thing-schema
+   input-with-origin-schema])
 
-(s/def ::item-id (s/or :normal :item-id/val :annotated ::annotated-item-id))
-(s/def ::annotated-item-id (s/keys :req-un [:item-id/val ::comment]))
-(s/def :item-id/val string?)
+(def subprocess-flow-schema
+  [:or :string :keyword])
 
-(s/def ::quantity (s/or :normal :quantity/val :annotated ::annotated-quantity))
-(s/def :quantity/val (s/or :normal (s/keys :req-un [::units ::value-string]) :annotated ::annotated-quantity))
-(s/def ::units (s/or :normal :units/val :annotated ::annotated-units))
-(s/def ::annotated-quantity (s/keys :req-un [:units/val ::comment]))
-(s/def :units/val string?)
+(def process-schema
+  [:schema
+   {:registry {::process
+               [:map {:closed true}
+                [:process-id (annotated-schema :string)]
+                [:inputs {:optional true} (annotated-schema [:vector input-schema])]
+                [:outputs {:optional true} (annotated-schema [:vector thing-schema])]
+                [:resources {:optional true} (annotated-schema [:vector :string])]
+                [:duration {:optional true} (annotated-schema quantity-schema)]
+                [:optional? {:optional true} (annotated-schema :boolean)]
+                [:subprocess-flow {:optional true} (annotated-schema subprocess-flow-schema)]
+                [:subprocesses (annotated-schema [:vector [:ref ::process]])]]}}
+   [:ref ::process]])
 
-(s/def ::units (s/or :normal :units/val :annotated ::annotated-units))
-(s/def :units/val string?)
-(s/def ::annotated-units (s/keys :req-un [:units/val ::comment]))
-(s/def ::value-string (s/or :normal :value-string/val :annotated ::annotated-value-string))
-(s/def ::annotated-value-string (s/keys :req-un [:value-string/val ::comment]))
-(s/def :value-string/val string?)
+(def flow-shop-DS-schema
+  [:map {:closed true}
+   [:exhausted? {:optional true} (annotated-schema :boolean)]
+   [:process-id (annotated-schema :string)]
+   [:inputs (annotated-schema [:vector input-schema])]
+   [:outputs (annotated-schema [:vector thing-schema])]
+   [:resources (annotated-schema [:vector :string])]
+   [:duration {:optional true} (annotated-schema quantity-schema)]
+   [:subprocesses {:optional true} [:vector process-schema]]])
 
-(s/def ::inputs (s/or :normal :inputs/val :annotated ::annotated-inputs))
-(s/def :inputs/val (s/coll-of :input/val :kind vector?))
-(s/def :input/val (s/or :simple ::thing :with-origin ::input-with-origin))
-(s/def ::input-with-origin (s/keys :req-un [::item-id ::from]))
-(s/def ::annotated-inputs (s/keys :req-un [:inputs/val ::comment]))
-(s/def ::from (s/or :normal :from/val :annotated ::annotated-from))
-(s/def :from/val string?)
-(s/def ::annotated-from (s/keys :req-un [:from/val ::comment]))
+;;; ============================== DS Definition ==============================
+(dsu/write-ds-lookup! :process/flow-shop)
 
-(s/def ::outputs (s/or :normal :outputs/val :annotated ::annotated-outputs))
-(s/def :outputs/val (s/coll-of :input/val :kind vector?))
-(s/def :input/val ::thing)
-(s/def ::annotated-outputs (s/keys :req-un [:outputs/val ::comment]))
-
-(s/def ::resources (s/or :normal :resources/val :annotated ::annotated-resources))
-(s/def :resources/val (s/coll-of string? :kind vector?))
-(s/def ::annotated-resources (s/keys :req-un [:resources/val ::comment]))
-
-(s/def ::subprocesses (s/or :normal :subprocesses/val :annotated ::annotated-subprocesses))
-(s/def :subprocesses/val (s/coll-of ::process :kind vector?))
-(s/def ::annotated-subprocesses (s/keys :req-un [:subprocesses/val ::comment]))
-
-(s/def ::item-id string?)
-
-;;; ToDo: Write something about flow-shops being disjoint from the other four types. But also point out that part of their complete process could be flow shop....
-;;;       Come up with an example where work flows to a single-machine-scheduling problem.
-
-;;; (s/valid? ::fshop/DS (:DS fshop/flow-shop))
 (def flow-shop
   "A pprinted JSON version of this is what we'll provide to the interviewer at the start of a flow-shop problem.
    Like all DS, it is also stored in the system DB. See how at the bottom of this file.
@@ -94,22 +79,24 @@
    For the time being however, if the adjacent processes in the :subprocesses vector have the same inputs and outputs, we assume the are sequential.
    We aren't sure this makes sense, and it is likely that there are shortcomings in using matching on inputs and outputs to decide concurrency/sequentiality.
    For the time being we'll live with it. Maybe the ability to edit charts with help from an AI agent can be used to fix bugs."
-  {:message-type :DS-INSTRUCTIONS
+  {:id :process/flow-shop
    :budget-decrement 0.10
-   :interviewer-agent :process
+   :keywords ["process sequence" "workcenter" "operation" "task duration" "operation inputs" "operation outputs"]
+
    :interview-objective (str "This DS assumes the interviewees' production processes are organized as a flow shop.\n"
                              "Use this DS to learn about the interviewees' production processes, their interrelation, inputs, outputs, and duration.\n"
-                             "We use the information you gather to create functional flow block (FFB) diagrams of their processes that interviewees can review.\n"
-                             "We might learn through further discussion that they actually don't want to develop a scheduling system to schedule the flow-shop\n"
+                             "We use the information you gather to create functional flow block diagrams (FFBDs) of their processes that interviewees can review.\n"
+                             "In the modeling you perform by completing this form, you represent concurrency of processes implicitly by having no value in outputs of one process as input to the next.\n"
+                             "Conversely, if one element of 'subprocesses' has an 'output' that matches an 'input' of the hext process, we assume the are sequential.\n"
+                             "\n"
+                             "We might learn through further discussion that they actually don't want to develop a scheduling system to schedule their flow-shop.\n"
                              "For example, they might have in mind scheduling machine maintenance, not production.\n"
-                             "This fact would not prevent us from pursuing knowledge of how the make product or deliver the service that is revealed through this interview.\n"
-                             "Knowledge of the processes might prove useful later.\n"
-                             "Unlike many DS where we accumulate results from your DATA-STRUCTURE-REFINEMENT messages, we'd like you to do that; grow the DSR with each question.")
+                             "This fact would not prevent us from pursuing the knowledge about how their production system operates captured by this DS.\n"
+                             "Knowledge of the processes might prove useful later.\n")
    :DS
-   {:DS-id :process/flow-shop
-    :exhausted? {:val true
+   {:exhausted? {:val true
                  :comment (str
-                           "When you think you have all the key processes documented, including their 'inputs' 'outputs' 'resources' and 'durations', set this to true.\n"
+                           "ITR: When you think you have all the key processes documented, including their 'inputs' 'outputs' 'resources' and 'durations', set this to true.\n"
                            "The DS example here is complete in that sense, so we set it to true.\n"
                            "You don't need to include this until you are ready to set it to true.")}
     :process-id {:val "pencil-manufacturing",
@@ -167,7 +154,7 @@
                     :subprocess-flow {:val "individuals-from-batch",
                                       :comment (str "The string 'individuals-from-batch' means that it isn't necessary to wait for all the slats to be created;\n"
                                                     "you can start 'cut-grooves-in-slats' as soon as the first slat is available.")}
-                    :duration {:val {:units "hours", :value-string "2"} ; ToDo: Review this comment. Improve it.
+                    :duration {:val {:units "hours", :value-string "2"}
                                :comment "Because 'individuals-from-batch', this process's duration is (roughly speaking) the same as maximum of the two subprocesses."}
                     :subprocesses [{:process-id "mill-wood-slats",
                                     :inputs ["cedar wood"],
@@ -215,38 +202,43 @@
                                     :resources ["crimping tool"],
                                     :subprocesses []}]}]}})
 
-;;; ------------------------------- combining content from interviewer refinement messages  ---------------
-;;; Collect and combine :process/flow-shop ds refinements, favoring recent over earlier versions.
-;;; Interviewer has been instructed that it is okay to do :event-types separate from :timeslots, and in fact, it
-;;; is currently giving things *very piecemeal*, suggesting that I use :ts-type-id and :event-type-id to stitch together the result.
+;;; Validate at load time
+(dsu/validate-DS-instructions flow-shop flow-shop-DS-schema)
 
-(defmethod ds-valid? :process/flow-shop
-  [tag obj]
-  (or (s/valid? ::DS obj)
-      (alog! (str "Invalid DS" tag " " (with-out-str (pprint obj))))))
-
+;;; ============================== DS Util Methods ==============================
 (defmethod dsu/ds-combine :process/flow-shop
   [_tag scr ascr]
-  ;; Combine a new SCR with an existing ASCR for flow-shop.
-  ;; For flow-shop, we take the most complete/recent SCR as the ASCR.
-  (let [stripped-scr (dsu/strip-annotations scr)]
-    ;; For flow-shop, the newer SCR typically represents a more complete graph
-    ;; So we replace the ASCR entirely with the new SCR
+  (letfn [(merge-subprocess-lists [old-subs new-subs]
+            (let [old-by-id (into {} (map (fn [sp] [(:process-id sp) sp]) old-subs))
+                  new-by-id (into {} (map (fn [sp] [(:process-id sp) sp]) new-subs))
+                  ;; :subprocesses is the sequence of steps, so the order is data. Keep the
+                  ;; order already established and append what is new, rather than iterating a
+                  ;; set of ids -- that returned the steps in hash order, shuffling a flow shop
+                  ;; on every combine, even when the SCR said nothing new. An SCR is usually a
+                  ;; partial update (durations for two of nine steps); letting it dictate order
+                  ;; would push the steps it did not mention to the end.
+                  all-ids (distinct (concat (map :process-id old-subs) (map :process-id new-subs)))]
+              (vec (for [sub-id all-ids]
+                     (let [old-sp (get old-by-id sub-id)
+                           new-sp (get new-by-id sub-id)]
+                       (cond
+                         (and old-sp new-sp) (merge-subprocess old-sp new-sp)
+                         new-sp new-sp
+                         old-sp old-sp))))))
+          (merge-subprocess [old-sp new-sp]
+            (let [merged (merge old-sp new-sp)]
+              (if (and (:subprocesses old-sp) (:subprocesses new-sp)
+                       (not-empty (:subprocesses old-sp)) (not-empty (:subprocesses new-sp)))
+                (assoc merged :subprocesses
+                       (merge-subprocess-lists (:subprocesses old-sp) (:subprocesses new-sp)))
+                merged)))]
     (if (empty? ascr)
-      stripped-scr
-      ;; If ASCR exists and SCR has more subprocess detail, use SCR
-      (if (and (contains? stripped-scr :subprocesses)
-               (or (not (contains? ascr :subprocesses))
-                   (> (count (:subprocesses stripped-scr))
-                      (count (:subprocesses ascr)))))
-        stripped-scr
-        ascr))))
-
-;;; We don't accumulate in the :process/flow-shop DS.
-
-;;; See if it compiles.
-(when-not (s/valid? :flow-shop/DS-message flow-shop)
-  (throw (ex-info "Invalid DS (flow-shop)" {})))
+      scr
+      (let [merged (merge ascr scr)]
+        (if (and (:subprocesses ascr) (:subprocesses scr))
+          (assoc merged :subprocesses
+                 (merge-subprocess-lists (:subprocesses ascr) (:subprocesses scr)))
+          merged)))))
 
 (defn elaborated-obj?
   "Returns true if the process contains :duration, and (inputs or outputs)."
@@ -257,7 +249,7 @@
 
 (defn completeness-test
   "Check that every subprocess contains a duration or exhausted? = true."
-  [{:keys [exhausted?] :as ds}]
+  [{:keys [exhausted?] :as ascr}]
   (let [elaborated? (atom true)]
     (letfn [(ck-elab [obj]
               (when @elaborated?
@@ -268,28 +260,24 @@
                                    (doseq [[_ v] obj] (ck-elab v)))
                       (vector? obj) (doseq [v obj] (ck-elab v)))))]
       (or exhausted?
-          (if (and (contains? ds :subprocesses)
-                   (> (-> ds :subprocesses count) 0))
-            (do (ck-elab (:subprocesses ds)) @elaborated?) ; We don't require the toplevel process to have a duration.
+          (if (and (contains? ascr :subprocesses)
+                   (> (-> ascr :subprocesses count) 0))
+            (do (ck-elab (:subprocesses ascr)) @elaborated?)
             false)))))
 
 (defmethod dsu/ds-complete? :process/flow-shop
   [_tag ascr]
-  ;; Check if flow-shop ASCR is complete
   (let [stripped-ascr (dsu/strip-annotations ascr)]
     (completeness-test stripped-ascr)))
 
-;;; ------------------------------- checking for completeness ---------------
-
-;;; -------------------- Starting and stopping -------------------------
-;;; (fshop/init-flow-shop)
+;;; ============================== Initialization ==============================
 (defn init-flow-shop
   []
-  (if (s/valid? :flow-shop/DS-message flow-shop)
-    (when-not (sdb/same-DS-instructions? flow-shop)
-      ;(sutil/update-resources-DS-json! flow-shop)
-      (sdb/put-DS-instructions! flow-shop))
-    (throw (ex-info "Invalid DS message (flow-shop)." {}))))
+  (dsu/validate-DS-instructions flow-shop flow-shop-DS-schema)
+  (let [ds-with-schema (assoc flow-shop :malli-schema-str (str flow-shop-DS-schema))]
+    (when-not (sdb/same-DS-instructions? ds-with-schema)
+      (log! :info "Updating flow-shop DS in system DB.")
+      (sdb/put-DS-instructions! ds-with-schema))))
 
-(defstate flow-shop-ds
+(defstate ds-mount
   :start (init-flow-shop))

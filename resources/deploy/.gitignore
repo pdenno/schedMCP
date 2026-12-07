@@ -1,0 +1,9 @@
+# Your data stays on this computer: never committed, never sent to schedTBD.
+/inputs/
+/runs/
+# Local environment
+/.venv/
+__pycache__/
+*.pyc
+/bin/*.desktop
+!/bin/launcher.desktop

@@ -13,7 +13,7 @@
 (deftest test-prompt-structure
   (testing "DS Question Prompt Structure"
     ;; Test that prompts have proper structure
-    (let [test-ds {:eads-id :process/warm-up-with-challenges
+    (let [test-ds {:eads-id :process/warm-up
                    :interview-objective "Understand scheduling challenges"
                    :eads {:scheduling-challenges {:comment "List of challenges"}
                           :product-or-service-name {:comment "Name of product"}}}
@@ -36,11 +36,11 @@
         ;; System message should contain interviewer instructions
         (is (re-find #"interview" (str/lower-case system-content)))
         ;; User message should contain DS info
-        (is (re-find #"warm-up-with-challenges" user-content))))))
+        (is (re-find #"warm-up" user-content))))))
 
 (deftest test-prompt-completeness
   (testing "Prompts include all necessary context"
-    (let [test-ds {:eads-id :process/warm-up-with-challenges
+    (let [test-ds {:eads-id :process/warm-up
                    :interview-objective "Understand challenges"
                    :eads {:scheduling-challenges {:comment "List challenges"}
                           :product-or-service-name {:comment "Product name"}
@@ -69,7 +69,7 @@
       (llm/init-llm!)
 
       (testing "Warm-up questions are conversational"
-        (let [ds (ds/get-cached-ds :process/warm-up-with-challenges)
+        (let [ds (ds/get-cached-ds :process/warm-up)
               result (llm/complete-json
                       (llm/ds-question-prompt
                        {:ds ds
@@ -84,7 +84,7 @@
           (is (re-find #"\?" (:question result)))))
 
       (testing "Follow-up questions build on context"
-        (let [ds (ds/get-cached-ds :process/warm-up-with-challenges)
+        (let [ds (ds/get-cached-ds :process/warm-up)
               ascr {:scheduling-challenges ["equipment-changeover" "demand-uncertainty"]}
               result (llm/complete-json
                       (llm/ds-question-prompt
@@ -104,7 +104,7 @@
       (llm/init-llm!)
 
       (testing "Extract scheduling challenges from natural text"
-        (let [ds (ds/get-cached-ds :process/warm-up-with-challenges)
+        (let [ds (ds/get-cached-ds :process/warm-up)
               answer "We struggle with machine breakdowns and unpredictable customer orders. Also, our skilled workers are often unavailable when we need them."
               result (llm/complete-json
                       (llm/ds-interpret-prompt
@@ -122,7 +122,7 @@
             (is (some #(re-find #"worker|skill" %) challenges)))))
 
       (testing "Extract product/service name"
-        (let [ds (ds/get-cached-ds :process/warm-up-with-challenges)
+        (let [ds (ds/get-cached-ds :process/warm-up)
               answer "We're a craft brewery making various types of beer including IPAs, stouts, and seasonal ales."
               result (llm/complete-json
                       (llm/ds-interpret-prompt
@@ -173,7 +173,7 @@
       (llm/init-llm!)
 
       (testing "Ambiguous answer detection"
-        (let [ds (ds/get-cached-ds :process/warm-up-with-challenges)
+        (let [ds (ds/get-cached-ds :process/warm-up)
               ambiguous-answer "Maybe sometimes we have issues, I'm not really sure"
               result (llm/complete-json
                       (llm/ds-interpret-prompt
@@ -186,7 +186,7 @@
                   (< (:confidence result) 0.5)))))
 
       (testing "Off-topic answer handling"
-        (let [ds (ds/get-cached-ds :process/warm-up-with-challenges)
+        (let [ds (ds/get-cached-ds :process/warm-up)
               off-topic "The weather has been nice lately"
               result (llm/complete-json
                       (llm/ds-interpret-prompt
@@ -231,7 +231,7 @@
   ;; Test a specific prompt manually
   (do
     (llm/init-llm!)
-    (let [ds (ds/get-cached-ds :process/warm-up-with-challenges)]
+    (let [ds (ds/get-cached-ds :process/warm-up)]
       (llm/complete-json
        (llm/ds-question-prompt
         {:ds ds

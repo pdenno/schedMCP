@@ -38,7 +38,7 @@ When the `orch_get_next_ds` tool is called, you'll receive:
 
 ### Decision Process
 
-1. **Starting Point**: If no DS have been completed, always start with `process/warm-up-with-challenges`
+1. **Starting Point**: If no DS have been completed, always start with `process/warm-up`
 
 2. **After Warm-up**: The natural next step is `process/scheduling-problem-type` to classify their scheduling needs
 
@@ -85,12 +85,12 @@ While the general order is process → data → resources → optimality, specif
 ```
 Completed: []
 Current: none
-→ Recommend: process/warm-up-with-challenges
+→ Recommend: process/warm-up
 ```
 
 ### Pattern 2: After Warm-up
 ```
-Completed: [process/warm-up-with-challenges]
+Completed: [process/warm-up]
 ASCR shows: Multiple products, consistent process flow
 → Recommend: process/scheduling-problem-type
 ```

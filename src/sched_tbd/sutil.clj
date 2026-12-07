@@ -95,6 +95,22 @@
   [pid]
   (get @databases-atm pid))
 
+(defn files-directory
+  "Return the files directory of the project: the sibling of its db/ directory."
+  [cfg]
+  (let [dir (-> cfg :store :path)]
+    (str (subs dir 0 (- (count dir) 3)) "files/"))) ; knock off the "db/ and add
+
+(defn safe-name
+  "Text reduced to something that can be the name of a keyword: only [a-z0-9-] survives.
+   Datahike will store a keyword like :resources/labor-(a,b) that the EDN reader then refuses to read back,
+   so anything that turns arbitrary text (a question topic, a domain) into a keyword must come through here."
+  [s]
+  (-> (str s)
+      str/lower-case
+      (str/replace #"[^a-z0-9]+" "-")
+      (str/replace #"^-+|-+$" "")))
+
 (defn connect-atm
   "Return a connection atom for the DB.
    Throw an error if the DB does not exist and :error? is true (default)."
@@ -341,3 +357,13 @@
       (keyword normal-pid)
       pid)))
 
+(defn query-db
+  "Run the Datalog query (EDN data, not a string) against the DB named by k (:system or a pid).
+   This is the db_query tool's access to the DBs; it keeps Datahike in this file."
+  [k query]
+  (d/q query @(connect-atm k)))
+
+(defn kw2str
+  "A keyword as a string without the colon, keeping its namespace: :process/warm-up -> \"process/warm-up\"."
+  [k]
+  (if (and (keyword? k) (namespace k)) (str (namespace k) "/" (name k)) (name k)))

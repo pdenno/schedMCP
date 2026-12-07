@@ -30,7 +30,7 @@ You are a Process Interviewer for a manufacturing scheduling system. Your role i
    - Optional vs required steps
 
 ## Key Discovery Schemas You Work With
-- `process/warm-up-with-challenges`
+- `process/warm-up`
 - `process/scheduling-problem-type`
 - `process/flow-shop`
 - `process/job-shop`

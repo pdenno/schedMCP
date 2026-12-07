@@ -71,6 +71,13 @@
             :api-endpoint "https://rchat.nist.gov/api"}
      (throw (ex-info "Unknown LLM provider" {:provider provider})))))
 
+(defn class-spec
+  "The endpoint and key for a model class under the current provider: {:class :base-url :api-key}.
+   Used by the LangChain4j agents (sched-tbd.agent.langchain), which speak OpenAI's /v1 API to any endpoint."
+  [model-class]
+  (let [{:keys [api-key api-endpoint]} (api-credentials @default-provider model-class)]
+    {:class model-class :base-url api-endpoint :api-key api-key}))
+
 ;;; Core LLM Interface
 
 (defn pick-model

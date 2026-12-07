@@ -95,6 +95,10 @@
                 :description "README document for the schedTBD project explaining the manufacturing scheduling interview system architecture and usage"
                 :file-path "README.md"}
 
+   "MINIZINC_MODELING_AND_DEBUGGING.md" {:url "custom://minizinc-modeling"
+                                         :description "MiniZinc modeling patterns for scheduling (parallel machines, sequencing, setups) and techniques for debugging models and checking solutions (from sched6)"
+                                         :file-path "resources/MINIZINC_MODELING_AND_DEBUGGING.md"}
+
    "CLAUDE.md" {:url "custom://claude"
                 :description "AI coding copilot instructions for working on the schedTBD Clojure project, including coding rules and system design decisions"
                 :file-path "CLAUDE.md"}

@@ -33,21 +33,22 @@ This tool uses LLM reasoning to create natural questions that gather required in
   {:type "object"
    :properties {:project_id tool-system/project-id-schema
                 :conversation_id tool-system/conversation-id-schema
-                :ds_id tool-system/ds-id-schema}
+                :ds_id tool-system/ds-id-schema
+                :question_topic tool-system/question-topic-schema}
    :required ["project_id" "conversation_id" "ds_id"]})
 
 (defmethod tool-system/validate-inputs :formulate-question [_ inputs]
   (tool-system/validate-required-params inputs [:project-id :conversation-id :ds-id]))
 
 (defmethod tool-system/execute-tool :formulate-question
-  [_ {:keys [project-id conversation-id ds-id]}]
+  [_ {:keys [project-id conversation-id ds-id question-topic]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
-        ds-id (keyword ds-id)
+        [ds-id ascr-id] (pdb/resolve-ascr-id ds-id question-topic) ; They differ for a parametric DS.
         ds-json (sdb/get-discovery-schema-JSON ds-id)
         ds-full (sdb/get-DS-instructions ds-id)
         ;; Get current ASCR
-        {:ascr/keys [dstruct budget-left]} (pdb/get-ASCR pid ds-id)
+        {:ascr/keys [dstruct budget-left]} (pdb/get-ASCR pid ascr-id)
         ascr (or dstruct {})] ; dstruct is already a map, not a string
     (alog! (str "iviewr_formulate_question " pid " " cid " " ds-id))
 
@@ -91,7 +92,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                           :cid cid
                                           :from :system
                                           :content question-text
-                                          :pursuing-DS ds-id})]
+                                          :pursuing-DS ascr-id})]
           (log! :info (str "Generated question for " ds-id " in " conversation-id " with mid " question-mid))
           {:question {:id question-mid ; Use the actual message ID
                       :text question-text
@@ -119,7 +120,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                             :cid cid
                                             :from :system
                                             :content fallback-text
-                                            :pursuing-DS ds-id})]
+                                            :pursuing-DS ascr-id})]
             {:question {:id fallback-mid
                         :text fallback-text
                         :ds_id (tool-system/ds-id->str ds-id)
@@ -147,7 +148,8 @@ This tool uses LLM reasoning to create natural questions that gather required in
                 :question_asked {:type "string"
                                  :description "The question that was asked"}
                 :question_id {:type "string"
-                              :description "The message ID of the question being answered (optional)"}}
+                              :description "The message ID of the question being answered (optional)"}
+                :question_topic tool-system/question-topic-schema}
    :required ["project_id" "conversation_id" "ds_id" "answer" "question_asked"]})
 
 (defmethod tool-system/validate-inputs :interpret-response [_ inputs]
@@ -156,10 +158,10 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                          :answer :question-asked]))
 
 (defmethod tool-system/execute-tool :interpret-response
-  [_tool-config {:keys [project-id conversation-id ds-id answer question-asked question-id]}]
+  [_tool-config {:keys [project-id conversation-id ds-id answer question-asked question-id question-topic]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
-        ds-id (keyword ds-id)
+        [ds-id ascr-id] (pdb/resolve-ascr-id ds-id question-topic) ; They differ for a parametric DS.
         ds-json (sdb/get-discovery-schema-JSON ds-id)
         ds-full (sdb/get-DS-instructions ds-id)]
 
@@ -172,7 +174,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
           (llm/init-llm!))
 
         ;; Get current ASCR
-        (let [{:ascr/keys [dstruct budget-left]} (pdb/get-ASCR pid ds-id)
+        (let [{:ascr/keys [dstruct budget-left]} (pdb/get-ASCR pid ascr-id)
               ascr (or dstruct {})
 
               ;; Add the answer message first
@@ -180,7 +182,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
                                         :cid cid
                                         :from :human
                                         :content answer
-                                        :pursuing-DS ds-id})
+                                        :pursuing-DS ascr-id})
 
               ;; Build conversation history including the new answer
               conversation (pdb/get-conversation pid cid)
@@ -212,6 +214,8 @@ This tool uses LLM reasoning to create natural questions that gather required in
               ;; The SCR should be the entire result per the prompt instructions
               ;; Remove any ASCR metadata that might have been included
               scr (dissoc result :iviewr-failure :ascr/budget-left :ascr/id :ascr/dstruct)
+              ;; DS adapted from sched6 have a Malli schema; it turns JSON strings into the keywords it calls for.
+              scr (dsu/decode-scr ds-id scr)
 
               ;; Check for failure response
               _ (when (:iviewr-failure result)
@@ -227,21 +231,22 @@ This tool uses LLM reasoning to create natural questions that gather required in
               _ (when scr
                   (pdb/put-msg-SCR! pid cid scr))
               ;; Initialize ASCR if needed
-              _ (when-not (pdb/ASCR-exists? pid ds-id)
-                  (pdb/init-ASCR! pid ds-id))
+              _ (when-not (pdb/ASCR-exists? pid ascr-id)
+                  (pdb/init-ASCR! pid ds-id (or (not-empty question-topic) (second (str/split (name ascr-id) #"--" 2)))))
               ;; Update ASCR with new SCR using the pure function
-              current-ascr-data (pdb/get-ASCR pid ds-id)
+              current-ascr-data (pdb/get-ASCR pid ascr-id)
               current-ascr (or (:ascr/dstruct current-ascr-data) {})
-              updated-ascr (dsu/ds-combine ds-id scr current-ascr)
-              _ (pdb/put-ASCR! pid ds-id updated-ascr)
+              updated-ascr (dsu/ds-combine ds-id (dsu/strip-annotations scr) current-ascr)
+              _ (pdb/put-ASCR! pid ascr-id updated-ascr)
               ;; Reduce budget
-              _ (pdb/reduce-questioning-budget! pid ds-id)
+              _ (pdb/reduce-questioning-budget! pid ascr-id)
               ;; Check if DS is complete using the pure function
               complete? (dsu/ds-complete? ds-id updated-ascr)]
 
           ;; Only mark complete if actually complete
           (when complete?
-            (pdb/mark-ASCR-complete! pid ds-id))
+            (pdb/mark-ASCR-complete! pid ascr-id)
+            (dsu/post-process-ascr! pid ascr-id))
 
           ;; Return comprehensive response
           {:scr (merge {:answered-at (java.util.Date.)
@@ -252,7 +257,7 @@ This tool uses LLM reasoning to create natural questions that gather required in
            :message_id answer-mid
            :ascr_updated true
            :ds_complete complete?
-           :budget_remaining (pdb/get-questioning-budget-left! pid ds-id)})
+           :budget_remaining (pdb/get-questioning-budget-left! pid ascr-id)})
 
         (catch Exception e
           (log! :error (str "Error in interpret-response: " (.getMessage e)))

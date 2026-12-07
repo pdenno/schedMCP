@@ -50,7 +50,7 @@ The system operates through three main components:
 ### Discovery Schema Templates
 Available DS templates (found in `src/tools/iviewr/domain` and available from the system DB by calling `sdb/get-discovery-schema-JSON`).
 - **Process Types**:
-  - `process/warm-up-with-challenges` - Initial exploration and pain points
+  - `process/warm-up` - Initial exploration and pain points
   - `process/flow-shop` - Sequential production flow
   - `process/job-shop` (3 variants) - Flexible routing workflows
   - `process/scheduling-problem-type` - Problem classification
@@ -120,16 +120,16 @@ src/
 ;; 3. Start recommended DS
 (orch-start-ds-pursuit {:project_id project-id
                         :conversation_id "main"
-                        :ds_id "process/warm-up-with-challenges"})
+                        :ds_id "process/warm-up"})
 
 ;; 4. Run Q&A cycles
 (let [q (iviewr-formulate-question {:project_id project-id
                                     :conversation_id "main"
-                                    :ds_id "process/warm-up-with-challenges"})
+                                    :ds_id "process/warm-up"})
       a (sur-answer {:project_id project-id :question (:question q)})]
   (iviewr-interpret-response {:project_id project-id
                               :conversation_id "main"
-                              :ds_id "process/warm-up-with-challenges"
+                              :ds_id "process/warm-up"
                               :answer (:answer a)
                               :question_asked (:question q)}))
 
@@ -143,7 +143,7 @@ src/
 ### Debugging Commands
 ```clojure
 ;; Check current ASCR
-(get-ascr project-id :process/warm-up-with-challenges)
+(get-ascr project-id :process/warm-up)
 
 ;; View all pursuits
 (d/q '[:find ?ds-id ?state

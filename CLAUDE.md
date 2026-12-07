@@ -13,7 +13,7 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
   To check that things are as they should be:
   1. `dev_eval` (an MCP tool) the sexp `(develop.repl/ns-setup!)`; That will allow you to use the same NS aliases that I typically use.
   2. `dev_eval` the sexp `(sutil/connect-atm :system)`; it should return a connection object, such as `#<Connection@1840adbd: #datahike/DB {:max-tx 536870914 :max-eid 10}>`, and
-  3. `dev_eval` the sexp `(sort (:tools @mutil/mcp-components-atm))`, it should return (currently 11) schedTBD tool names.
+  3. `dev_eval` the sexp `(sort (:tools @mutil/mcp-components-atm))`, it should return (currently 24) schedTBD tool names.
 
 ## Coding Rules
 
@@ -73,6 +73,10 @@ Even when started from Claude, the developer can nREPL-connect to the running sy
 - The MCP server code (`mcp_core.clj`, `mcp_http.clj`, `mcp_util.clj`) is adapted from `examples/sched6`; it uses Java MCP SDK 2.0.0.
 - Tools are registered by a mount `defstate` in each tool namespace, listed in `mutil/mcp-components`. After restarting `#'sched-tbd.mcp-core/mcp-server`, run `(mutil/load-components!)`.
 - `dev_eval` (in `env/tools`) is dev-only arbitrary code execution; never wire it into `src`.
+
+### Tools adapted from sched6 (ablation study)
+- 13 tools and 24 DS come from `examples/sched6`, without DPAO, DS-constraints or DS post-actions. See `docs/sched6-port.md`.
+- Ported tools use `ts/ported-tool!` (Malli schemas, underscore keys) and take `project_id` (`ts/project-pid`).
 
 ---
 *Keep this file under 120 lines for quick loading. Last updated: $(date)*

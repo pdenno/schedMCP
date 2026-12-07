@@ -18,7 +18,7 @@
                  :one-more-thing "Managing tank availability"
                  :product-or-service-name "craft beer"}
             ascr {}
-            result (dsu/ds-combine :process/warm-up-with-challenges scr ascr)]
+            result (dsu/ds-combine :process/warm-up scr ascr)]
         (is (= result scr))
         (is (= (:scheduling-challenges result) ["bottleneck-processes" "resource-assignment"]))
         (is (= (:one-more-thing result) "Managing tank availability"))
@@ -29,7 +29,7 @@
             ascr {:scheduling-challenges ["bottleneck-processes" "resource-assignment"]
                   :one-more-thing "Managing tank availability"
                   :product-or-service-name "craft beer"}
-            result (dsu/ds-combine :process/warm-up-with-challenges scr ascr)]
+            result (dsu/ds-combine :process/warm-up scr ascr)]
         ;; Scheduling challenges are replaced, not accumulated
         (is (= (:scheduling-challenges result) ["equipment-utilization"]))
         ;; Other fields should remain unchanged
@@ -41,7 +41,7 @@
             ascr {:scheduling-challenges ["bottleneck-processes"]
                   :one-more-thing "Old insight"
                   :product-or-service-name "craft beer"}
-            result (dsu/ds-combine :process/warm-up-with-challenges scr ascr)]
+            result (dsu/ds-combine :process/warm-up scr ascr)]
         ;; one-more-thing should be updated
         (is (= (:one-more-thing result) "New insight about fermentation times"))
         ;; Other fields unchanged
@@ -52,7 +52,7 @@
       (let [scr {}
             ascr {:scheduling-challenges ["bottleneck-processes" "resource-assignment"]
                   :one-more-thing "Some insight"}
-            result (dsu/ds-combine :process/warm-up-with-challenges scr ascr)]
+            result (dsu/ds-combine :process/warm-up scr ascr)]
         (is (= result ascr))))))
 
 (deftest test-flow-shop-ds-combine
@@ -65,24 +65,22 @@
             result (dsu/ds-combine :process/flow-shop scr ascr)]
         (is (= result scr))))
 
-    (testing "Flow shop prefers SCR with more subprocesses"
-      (let [scr {:subprocesses [{:id "p1"} {:id "p2"} {:id "p3"}]
+    (testing "Flow shop merges subprocesses by :process-id, keeping their order"
+      (let [scr {:subprocesses [{:process-id "p1"} {:process-id "p2"} {:process-id "p3"}]
                  :routing-commonality-score 85}
-            ascr {:subprocesses [{:id "p1"}]
+            ascr {:subprocesses [{:process-id "p1"}]
                   :routing-commonality-score 95}
             result (dsu/ds-combine :process/flow-shop scr ascr)]
-        ;; Should use SCR because it has more subprocesses
         (is (= result scr))
         (is (= (count (:subprocesses result)) 3))))
 
-    (testing "Flow shop keeps ASCR when SCR has no subprocesses"
+    (testing "Flow shop keeps ASCR subprocesses when SCR has none; other values are the SCR's"
       (let [scr {:routing-commonality-score 85}
-            ascr {:subprocesses [{:id "p1"}]
+            ascr {:subprocesses [{:process-id "p1"}]
                   :routing-commonality-score 95}
             result (dsu/ds-combine :process/flow-shop scr ascr)]
-        ;; Should keep ASCR
-        (is (= result ascr))
-        (is (= (:routing-commonality-score result) 95))))))
+        (is (= (:subprocesses result) (:subprocesses ascr)))
+        (is (= (:routing-commonality-score result) 85))))))
 
 (deftest test-ds-combine-with-annotations
   (testing "Annotations are stripped before combining"
@@ -91,7 +89,8 @@
                :one-more-thing {:val "New insight"
                                 :source "interview"}}
           ascr {:scheduling-challenges ["old-challenge"]}
-          result (dsu/ds-combine :process/warm-up-with-challenges scr ascr)]
+          ;; Callers (submit_scr, iviewr_interpret_response) strip annotations before combining.
+          result (dsu/ds-combine :process/warm-up (dsu/strip-annotations scr) ascr)]
       ;; strip-annotations should extract the :val
       (is (= (:scheduling-challenges result) ["new-challenge"]))
       (is (= (:one-more-thing result) "New insight")))))
@@ -108,11 +107,11 @@
         (let [project-data (-> project-file slurp edn/read-string first)
               ascrs (:project/ASCRs project-data)]
 
-          (when-let [warm-up-ascr (first (filter #(= (:ascr/id %) :process/warm-up-with-challenges) ascrs))]
+          (when-let [warm-up-ascr (first (filter #(= (:ascr/id %) :process/warm-up) ascrs))]
             (testing "Combining with existing warm-up ASCR"
               (let [ascr-data (edn/read-string (:ascr/str warm-up-ascr))
                     new-scr {:scheduling-challenges ["demand-uncertainty"]}
-                    result (dsu/ds-combine :process/warm-up-with-challenges new-scr ascr-data)]
+                    result (dsu/ds-combine :process/warm-up new-scr ascr-data)]
                 ;; Should replace challenges, not add
                 (is (= (:scheduling-challenges result) ["demand-uncertainty"]))
                 ;; Should preserve other fields
@@ -124,11 +123,11 @@
 
     (testing "Nil SCR returns ASCR unchanged"
       (let [ascr {:scheduling-challenges ["test"]}]
-        (is (= (dsu/ds-combine :process/warm-up-with-challenges nil ascr) ascr))))
+        (is (= (dsu/ds-combine :process/warm-up nil ascr) ascr))))
 
     (testing "Empty SCR returns ASCR unchanged"
       (let [ascr {:scheduling-challenges ["test"]}]
-        (is (= (dsu/ds-combine :process/warm-up-with-challenges {} ascr) ascr))))))
+        (is (= (dsu/ds-combine :process/warm-up {} ascr) ascr))))))
 
 ;;; =================================
 ;;; Test helpers
@@ -215,10 +214,12 @@
 
 (deftest test-ds-complete
   (testing "ds-complete? for warm-up DS"
-    ;; warm-up always returns true
-    (is (= true (dsu/ds-complete? :process/warm-up-with-challenges {})))
-    (is (= true (dsu/ds-complete? :process/warm-up-with-challenges
-                                  {:scheduling-challenges ["test"]})))))
+    ;; warm-up needs :scheduling-challenges and :product-or-service-name
+    (is (= false (dsu/ds-complete? :process/warm-up {})))
+    (is (= false (dsu/ds-complete? :process/warm-up
+                                   {:scheduling-challenges ["test"]})))
+    (is (= true (dsu/ds-complete? :process/warm-up
+                                  {:scheduling-challenges ["test"] :product-or-service-name "widgets"})))))
 
 ;;; =================================
 ;;; Understanding DS behavior
@@ -228,7 +229,7 @@
   (testing "Understanding different DS combine strategies"
 
     (testing "Warm-up uses simple merge (newer wins)"
-      (let [result (dsu/ds-combine :process/warm-up-with-challenges
+      (let [result (dsu/ds-combine :process/warm-up
                                    {:a 2 :b 3}
                                    {:a 1 :c 3})]
         ;; merge gives us {:a 2, :b 3, :c 3}
@@ -237,12 +238,12 @@
         (is (= (:c result) 3))))
 
     (testing "Flow-shop has special subprocess logic"
-      ;; It replaces entirely if SCR has more subprocesses
-      (let [many-subs {:subprocesses (vec (repeat 5 {:id "sub"}))}
-            few-subs {:subprocesses [{:id "sub1"}] :other "data"}
-            result (dsu/ds-combine :process/flow-shop many-subs few-subs)]
-        (is (= result many-subs))
-        (is (nil? (:other result))))))) ; other data is lost
+      ;; Subprocesses are merged by :process-id (new ones appended); other data is kept
+      (let [scr {:subprocesses [{:process-id "a"}]}
+            ascr {:subprocesses [{:process-id "b"}] :other "data"}
+            result (dsu/ds-combine :process/flow-shop scr ascr)]
+        (is (= (:subprocesses result) [{:process-id "b"} {:process-id "a"}]))
+        (is (= (:other result) "data"))))))
 
 ;; Run this to test all projects:
 ;; (test-all-project-ascrs)

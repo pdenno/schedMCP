@@ -1,6 +1,13 @@
 (ns sched-tbd.tools.orch.ds-util
   (:require
+   [clojure.edn :as edn]
+   [clojure.string :as str]
+   [malli.core :as m]
+   [malli.error :as me]
+   [malli.transform :as mt]
    [sched-tbd.project-db :as pdb]
+   [sched-tbd.schema :as schema]
+   [sched-tbd.sutil :as sutil]
    [sched-tbd.system-db :as sdb]
    [taoensso.telemere :refer [log!]]))
 
@@ -109,6 +116,93 @@
    This is a pure function with no side effects - no database operations."
   #'dispatch-ds-complete?)
 
+(defmethod ds-combine :default
+  [_tag scr ascr]
+  (if (empty? ascr) scr (merge ascr scr)))
+
+(defn dispatch-ascr-post-process!
+  [tag _info]
+  (assert ((sdb/system-DS?) tag))
+  tag)
+
+(defmulti ascr-post-process!
+  "Perform project-related tasks on the project DB after completion of an ASCR (claims, SASTs).
+   info: {:pid <project-id> :ascr-id <ascr-id>}. For a non-parametric DS, ascr-id = ds-id.
+   For a parametric DS, ascr-id = :<ds-namespace>/<ds-name>--<question-topic>. From sched6."
+  #'dispatch-ascr-post-process!)
+
+(defmethod ascr-post-process! :default [_ _] nil)
+
+(defn post-process-ascr!
+  "Run ascr-post-process! for the completed ASCR, logging rather than throwing on failure."
+  [pid ascr-id]
+  (let [ds-id (pdb/ascr-id->ds-id ascr-id)]
+    (try (when ((sdb/system-DS?) ds-id)
+           (ascr-post-process! ds-id {:pid pid :ascr-id ascr-id}))
+         (catch Exception e
+           (log! :error (str "ascr-post-process! failed for " ascr-id ": " (.getMessage e)))))))
+
+(defn dispatch-ds-transformer
+  [tag]
+  (when-not (= tag :default)
+    (assert ((sdb/system-DS?) tag)))
+  tag)
+
+(defmulti ds-transformer
+  "Return a Malli transformer for schema-driven JSON->EDN conversion of SCRs: JSON strings to (namespaced) keywords
+   where the DS's schema says keyword, etc. From sched6."
+  #'dispatch-ds-transformer)
+
+(defmethod ds-transformer :default
+  [_tag]
+  (mt/transformer
+   (mt/key-transformer {:decode keyword})
+   {:name :ds-json
+    :decoders
+    {:keyword {:enter (fn [x]
+                        (if (string? x)
+                          (keyword (if (str/starts-with? x ":") (subs x 1) x))
+                          x))
+               ;; A keyword that won't read back (e.g. :labor hours/day) becomes a string again; validation rejects it.
+               :leave (fn [x]
+                        (if (and (keyword? x) (not= x (try (edn/read-string (str x)) (catch Exception _ nil))))
+                          (subs (str x) 1)
+                          x))}}
+    :encoders
+    {:keyword (fn [x]
+                (if (keyword? x) (str x) x))}}
+   (mt/json-transformer)))
+
+(defn decode-scr
+  "Decode an SCR (as the interviewer LLM wrote it) with the DS's Malli schema, when it has one; otherwise return it unchanged."
+  [ds-id scr]
+  (if-let [schema (sdb/get-DS-malli-schema ds-id)]
+    (try (m/decode schema scr (ds-transformer ds-id))
+         (catch Exception _ scr))
+    scr))
+
+(defn write-ds-lookup!
+  "Make ds-id known to the system DB before its instructions are written."
+  [ds-id]
+  (sdb/write-ds-lookup! ds-id))
+
+(defn annotated-schema
+  "A Malli schema that accepts either a plain value or an annotated map {:val v :comment c}. From sched6."
+  [value-schema]
+  [:or
+   value-schema
+   [:map
+    [:val value-schema]
+    [:comment :string]]])
+
+(defn validate-DS-instructions
+  "Malli validate DS instructions (sched6 form) and the DS itself against its schema."
+  [instructions ds-schema]
+  (when-not (m/validate schema/DSinstructions instructions)
+    (throw (ex-info "DS failed validation (instructions)" {:errors (me/humanize (m/explain schema/DSinstructions instructions))})))
+  (when-not (m/validate ds-schema (:DS instructions))
+    (throw (ex-info "DS failed validation (:DS itself)" {:errors (me/humanize (m/explain ds-schema (:DS instructions)))}))))
+
 (defn dispatch-ds-valid?
   [tag _pid]
   (assert ((sdb/system-DS?) tag))
@@ -212,3 +306,35 @@
               (ds-combine ds-id scr ascr))
             {}
             scrs)))
+
+;;; --------------------------- Parametric DS: question topics -----------------------------
+(defn topic-string
+  "A question topic as a string. Topics come from a source DS's property: usually strings, sometimes maps naming the thing."
+  [x]
+  (cond (string? x)  x
+        (keyword? x) (name x)
+        (map? x)     (some-> (some #(get x %) [:name :resource-type :area :id :title :val]) topic-string)
+        :else        nil))
+
+(defn question-topic-status
+  "For parametric DS target-ds-id, the topics named so far by its source DS (e.g. :resources/warm-up :resource-types)
+   in the project, and which of them have completed ASCRs. Returns a map with :ds-id :source-ds :source-property
+   :remaining-question-topics :completed-question-topics."
+  [pid target-ds-id]
+  (let [{:DS-topics/keys [source-ds source-property]} (:question-topics (sdb/get-DS-instructions target-ds-id))
+        raw (when source-ds (get (strip-annotations (:ascr/dstruct (pdb/get-ASCR pid source-ds))) source-property))
+        topics (->> (if (sequential? raw) raw []) (keep topic-string) distinct vec)
+        completed (->> (pdb/get-ASCRs-of-DS pid target-ds-id) (keep :ascr/question-topic) vec)
+        done? (set (map sutil/safe-name completed))]
+    {:ds-id target-ds-id
+     :source-ds source-ds
+     :source-property source-property
+     :remaining-question-topics (filterv #(not (done? (sutil/safe-name %))) topics)
+     :completed-question-topics completed}))
+
+(defn available-question-topics
+  "question-topic-status of every parametric DS whose source DS has an ASCR in the project."
+  [pid]
+  (->> (sdb/get-ds-question-topics-info)
+       (filter #(pdb/ASCR-exists? pid (:source-ds %)))
+       (mapv #(question-topic-status pid (:target-ds %)))))

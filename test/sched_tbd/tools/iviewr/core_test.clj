@@ -28,7 +28,7 @@
 
 (def mock-ds-json
   (json/write-str
-   {:DS-id "process/warm-up-with-challenges"
+   {:DS-id "process/warm-up"
     :name "Warm-up with Challenges"
     :interview-objective "Learn about the manufacturing process"
     :DS {:description {:type "string"
@@ -37,7 +37,7 @@
                       :description "What are your main challenges?"}}}))
 
 (def mock-ds-full
-  {:DS-id :process/warm-up-with-challenges
+  {:DS-id :process/warm-up
    :name "Warm-up with Challenges"
    :interview-objective "Learn about the manufacturing process"
    :DS {:description {:type "string"
@@ -111,14 +111,14 @@
                       tool-config
                       {:project-id "proj-123"
                        :conversation-id "conv-456"
-                       :ds-id "process/warm-up-with-challenges"})]
+                       :ds-id "process/warm-up"})]
           (is (map? result))
           (is (contains? result :question))
           (is (contains? result :context))
           (is (= 12345 (get-in result [:question :id])))
           (is (= "What materials do you use?" (get-in result [:question :text])))
           ;; Note: The code uses (name ds-id) so it strips the namespace
-          (is (= "process/warm-up-with-challenges" (get-in result [:question :ds_id]))))))
+          (is (= "process/warm-up" (get-in result [:question :ds_id]))))))
 
     (testing "execute-tool with DS not found"
       (with-redefs [sdb/get-discovery-schema-JSON (constantly nil)
@@ -149,7 +149,7 @@
                       tool-config
                       {:project-id "proj-123"
                        :conversation-id "conv-456"
-                       :ds-id "process/warm-up-with-challenges"})]
+                       :ds-id "process/warm-up"})]
           (is (map? result))
           (is (= "Can you tell me more about your process?"
                  (get-in result [:question :text])))

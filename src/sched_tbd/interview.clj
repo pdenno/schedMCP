@@ -13,18 +13,18 @@
 (defn start-interview
   "Start a new interview session by starting a project.
    Projects start with:
-        :conversation/active-DS-id = :process/warm-up-with-challenges (in the process conversation)
+        :conversation/active-DS-id = :process/warm-up (in the process conversation)
         :project/active-conversation = :process
 
-  This should cause the orchestrator to choose :process/warm-up-with-challenges (because there is no ASCR).
+  This should cause the orchestrator to choose :process/warm-up (because there is no ASCR).
   "
   [project-name domain]
   (let [pid (-> project-name (str/replace #"\s+" "-") str/lower-case keyword)
         project-result (pdb/create-project-db! {:pid pid :project-name project-name})
         pid (:pid project-result)
         cid :process ; Starting conversation
-        ;; The first DS is already set by create-project-db! as :process/warm-up-with-challenges
-        first-ds :process/warm-up-with-challenges]
+        ;; The first DS is already set by create-project-db! as :process/warm-up
+        first-ds :process/warm-up]
     {:project-id (name pid)
      :conversation-id (name cid)
      :message (str "Starting scheduling interview for " project-name

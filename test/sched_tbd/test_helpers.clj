@@ -14,7 +14,7 @@
   (mount/start)
   ;; The db defstate will automatically initialize system DB and register all project DBs
   (log! :info "Test system started")
-  (log! :info (str "Loaded " (count (pdb/list-projects)) " projects")))
+  (log! :info (str "Loaded " (count (sdb/list-projects)) " projects")))
 
 (defn stop-test-system!
   "Stop the test system"
@@ -45,7 +45,7 @@
   (log! :info "\n=== Testing Discovery Schema Flow ===")
 
   ;; Start with warm-up DS
-  (let [ds-id "process/warm-up-with-challenges"
+  (let [ds-id "process/warm-up"
         _ (log! :info (str "\nStarting DS: " ds-id))
 
         ;; Formulate first question

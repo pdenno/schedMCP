@@ -65,11 +65,20 @@
            @(sutil/connect-atm :system))
       set))
 
+(defn normalize-DS-instructions
+  "DS instructions come in two forms: schedTBD's (the id at [:DS :DS-id]) and sched6's (the id at :id, with
+   :parametric?, :question-topics and :malli-schema-str). Return them with the id in both places."
+  [{:keys [id DS] :as ds-instructions}]
+  (let [id (or id (:DS-id DS))]
+    (-> ds-instructions
+        (assoc :id id)
+        (assoc-in [:DS :DS-id] id))))
+
 (defn put-DS-instructions!
   "Update the system DB with a (presumably) new version of the argument DS instructions.
    Of course, this is a development-time activity."
-  [{:keys [DS budget-decrement] :as ds-instructions}]
-  (let [id (:DS-id DS)
+  [ds-instructions]
+  (let [{:keys [id budget-decrement] :as ds-instructions} (normalize-DS-instructions ds-instructions)
         db-obj {:DS/id id
                 :DS/budget-decrement (or budget-decrement 0.05)
                 :DS/msg-str (str ds-instructions)}
@@ -78,6 +87,19 @@
     (log! :info (str "Writing DS instructions to system DB: " id))
     (d/transact conn {:tx-data [{:db/id eid :system/DS db-obj}]}))
   nil)
+
+(defn write-ds-lookup!
+  "Make ds-id known to the system DB (system-DS?) before its instructions are written, so that methods on it can be defined."
+  [ds-id]
+  (when (and (connect-atm :system :error? false) (not ((system-DS?) ds-id)))
+    (d/transact (connect-atm :system) [[:db/add -1 :DS/id ds-id]])))
+
+(defn ^:admin retract-DS!
+  "Retract the DS from the system DB, e.g. one renamed or no longer used (:process/warm-up-with-challenges)."
+  [ds-id]
+  (when-let [eid (d/q '[:find ?e . :in $ ?ds-id :where [?e :DS/id ?ds-id]] @(connect-atm :system) ds-id)]
+    (d/transact (connect-atm :system) {:tx-data [[:db/retractEntity eid]]})
+    ds-id))
 
 (defn get-DS-instructions
   "Return the full DS instructions object maintained in the system DB
@@ -97,8 +119,28 @@
 (defn same-DS-instructions?
   "Return true if the argument ds-instructions (an EDN object) is exactly what the system already maintains."
   [ds-instructions]
-  (let [id (-> ds-instructions :DS :DS-id)]
-    (= ds-instructions (get-DS-instructions id))))
+  (let [ds-instructions (normalize-DS-instructions ds-instructions)]
+    (= ds-instructions (get-DS-instructions (:id ds-instructions)))))
+
+(defn DS-parametric?
+  "True if the DS is parametric: it has an ASCR for each question topic."
+  [ds-id]
+  (let [instr (get-DS-instructions ds-id)]
+    (boolean (and (map? instr) (:parametric? instr)))))
+
+(defn get-DS-malli-schema
+  "The Malli schema (data form) of the DS's SCRs and ASCRs, or nil if it doesn't have one (e.g. :data/orm)."
+  [ds-id]
+  (let [instr (get-DS-instructions ds-id)]
+    (some-> (when (map? instr) (:malli-schema-str instr)) edn/read-string)))
+
+(defn get-ds-question-topics-info
+  "For each parametric DS, where its question topics come from: [{:source-ds :source-property :target-ds} ...]."
+  []
+  (->> (system-DS?)
+       (keep #(let [instr (get-DS-instructions %)] (when (map? instr) (:question-topics instr))))
+       (mapv (fn [{:DS-topics/keys [source-ds source-property target-ds]}]
+               {:source-ds source-ds :source-property source-property :target-ds target-ds}))))
 
 (defn ^:admin update-all-DS-json!
   "Copy JSON versions of the system DB's DS instructions to the files in resources/agents/iviewrs/DS."
@@ -206,7 +248,7 @@
                     [?e :DS/id ?ds-id]
                     [?e :DS/msg-str ?str]]
                   @(connect-atm :system) ds-id)]
-    (-> s edn/read-string (dissoc :message-type))
+    (-> s edn/read-string (dissoc :message-type :malli-schema-str))
     (throw (ex-info "No such discovery-schema" {:ds-id ds-id}))))
 
 

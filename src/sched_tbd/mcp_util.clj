@@ -45,6 +45,18 @@
   {:iviewr    {:var 'sched-tbd.tools.iviewr.core/iviewr-tools :type :tool}
    :orch      {:var 'sched-tbd.tools.orch.core/orch-tools :type :tool}
    :sur       {:var 'sched-tbd.tools.surrogate/surrogate-tools :type :tool}
+   ;; Tools adapted from sched6 (see docs/sched6-port.md)
+   :delegate-ds     {:var 'sched-tbd.tools.delegate-ds.core/delegate-DS-tools :type :tool}
+   :edit-sast       {:var 'sched-tbd.tools.edit-sast.core/edit-SAST-tools :type :tool}
+   :edit-dpo        {:var 'sched-tbd.tools.edit-dpo.core/edit-DPO-tools :type :tool}
+   :deploy          {:var 'sched-tbd.tools.deploy.core/deploy-tools :type :tool}
+   :minizinc        {:var 'sched-tbd.tools.minizinc.core/minizinc-tools :type :tool}
+   :inspect         {:var 'sched-tbd.tools.inspect.core/inspect-tools :type :tool}
+   :db              {:var 'sched-tbd.tools.db.core/db-tools :type :tool}
+   :discuss         {:var 'sched-tbd.tools.discuss.core/discuss-tools :type :tool}
+   :des             {:var 'sched-tbd.tools.des.core/des-tools :type :tool}
+   :start-surrogate {:var 'sched-tbd.tools.start-surrogate.core/start-surrogate-tools :type :tool}
+   :agent           {:var 'sched-tbd.tools.agent.core/agent-tools :type :tool}
    :resources {:var 'sched-tbd.resources/all-resources :type :resource}})
 
 ;;;  "A map with keys :tools :resources :prompts with values being their names.

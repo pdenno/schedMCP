@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name={{TITLE}}
+Comment=Make today's plan from the workbooks in inputs/ and open the report
+Exec=__REPO__/bin/run-scheduler.sh
+Path=__REPO__
+Icon=office-calendar
+Terminal=true
+Categories=Office;

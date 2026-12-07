@@ -9,6 +9,12 @@
         com.taoensso/telemere-slf4j {:mvn/version "1.1.0"} ; Just adding it here initializes it; try (tel/check-interop).
         org.slf4j/slf4j-api {:mvn/version "2.0.17"}
         dk.ative/docjure {:mvn/version "1.21.0"} ; spreadsheets
+        ;; LangChain4j: the in-process agents of the tools ported from sched6 (delegate_DS_interview's interviewer,
+        ;; start_surrogate_expert's surrogate, discuss_with_expert, dispatch_agent) and Ollama embeddings.
+        dev.langchain4j/langchain4j {:mvn/version "1.15.1"}
+        dev.langchain4j/langchain4j-open-ai {:mvn/version "1.15.1"}
+        dev.langchain4j/langchain4j-ollama {:mvn/version "1.15.1"} ; local embedding model (nomic-embed-text)
+        generateme/fastmath {:mvn/version "2.4.0"}  ; des_run_simulation statistics
         io.github.paintparty/bling {:mvn/version "0.8.8"}
         funcool/promesa {:mvn/version "11.0.678"}
         io.replikativ/datahike {:mvn/version "0.6.1594"} ; Not upgrading yet!

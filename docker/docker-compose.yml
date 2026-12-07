@@ -21,6 +21,8 @@ services:
       # The panel reaches the orchestrator through schedTBD, so the gateway token stays out of the browser.
       # It is operator-grade: anything that can reach the panel can drive the agent.
       - OPENCLAW_URL=http://openclaw:18789
+      # Embeddings for relevant_q_and_a and the agents' search (sched-tbd.embeddings).
+      - OLLAMA_URL=http://ollama:11434
       - OPENCLAW_GATEWAY_TOKEN=${OPENCLAW_GATEWAY_TOKEN:?set OPENCLAW_GATEWAY_TOKEN in docker/.env}
       # Models are configured by role, not vendor (see src/sched_tbd/llm.clj). Only *_KEY is secret.
       - SCHEDTBD_REASON_MODEL=${SCHEDTBD_REASON_MODEL:?set SCHEDTBD_REASON_MODEL in docker/.env}
@@ -29,6 +31,10 @@ services:
       - SCHEDTBD_MINI_MODEL=${SCHEDTBD_MINI_MODEL:-}
       - SCHEDTBD_MINI_BASE_URL=${SCHEDTBD_MINI_BASE_URL:-}
       - SCHEDTBD_MINI_KEY=${SCHEDTBD_MINI_KEY:-}
+    depends_on:
+      # Started, not healthy: the first run pulls ~270MB. Meanwhile search falls back to word overlap.
+      ollama:
+        condition: service_started
     volumes:
       - sched-tbd-db:/data/sched-tbd
       - sched-tbd-logs:/app/logs
@@ -73,6 +79,25 @@ services:
     networks:
       - sched-tbd-net
 
+  # 3. Ollama: the local embedding model (nomic-embed-text:v1.5) behind semantic search.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: sched-tbd-ollama
+    restart: unless-stopped
+    # Pull on first start; a no-op afterwards, since the model lives in the volume.
+    entrypoint: ["/bin/sh", "-c", "ollama serve & until ollama ls >/dev/null 2>&1; do sleep 1; done; ollama pull nomic-embed-text:v1.5; wait"]
+    volumes:
+      - ollama-models:/root/.ollama
+    # No published port: only sched-tbd talks to it, over the internal network.
+    healthcheck:
+      test: ["CMD-SHELL", "ollama ls | grep -q nomic-embed-text"]
+      interval: 10s
+      timeout: 5s
+      retries: 90
+      start_period: 30s
+    networks:
+      - sched-tbd-net
+
 networks:
   sched-tbd-net:
     driver: bridge
@@ -81,3 +106,4 @@ volumes:
   sched-tbd-db:
   sched-tbd-logs:
   openclaw-state:
+  ollama-models:

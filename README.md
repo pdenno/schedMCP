@@ -143,6 +143,10 @@ For example, `iviewr_formulate_question` is a tool used by the interviewer perso
 There are three persona: orchestrator (prefix `orch_`), interviewer (prefix `iviewr_`) and surrogate (prefix `sur_`).
 Tools that are generally useful, not just to those personas, are prefixed with `sys_`.
 
+Alternatively, `delegate_DS_interview` hands a whole DS interview to an interviewer agent running in the background.
+It and the other tools adapted from sched6 (`edit_DPO`, `edit_SAST`, `mzn_run_model`, `discuss_with_expert`, `des_run_simulation`,
+`start_surrogate_expert`, `dispatch_agent`, etc.) are described in [docs/sched6-port.md](docs/sched6-port.md).
+
 #### Orchestrator
 The orchestrator dynamically manages the interview by:
 - **Selecting Discovery Schemas** - Choosing the next area to explore based on what's already known,
@@ -164,7 +168,8 @@ The surrogate experts should aim to provide a coherent description of the compan
 The system includes various Discovery Schemas for different aspects:
 - **Process Schemas** - Understanding workflow types (flow-shop, job-shop, timetabling)
 - **Data Schemas** - Capturing domain relationships (Object-Role Modeling)
-- **Resource Schemas** - Mapping available resources and constraints (currently not developed)
+- **Resource Schemas** - Mapping available resources and constraints; some are parametric, with an ASCR per question topic (e.g. each resource type)
+- **Operations Schemas** - Understanding day-to-day operations
 - **Optimality Schemas** - Defining the properties (such as KPI) sought in good schedules, implemented through the solution's MiniZinc objective function.
 
 ## Project Structure
@@ -190,7 +195,8 @@ schedMCP/
 │       ├── iviewr/domain/     # Discovery Schemas for process and data
 │       ├── iviewr_tools.clj   # Older interview tools (not currently registered)
 │       ├── orch/              # Orchestration tools
-│       └── surrogate.clj      # Surrogate expert tools
+│       ├── surrogate.clj      # Surrogate expert tools
+│       └── delegate_ds/, edit_dpo/, edit_sast/, minizinc/, db/, ...  # Tools adapted from sched6 (docs/sched6-port.md)
 ├── env/dev/              # Development: user.clj, develop.repl (namespace aliases)
 ├── env/tools/            # dev_eval MCP tool and sched-tbd.stdio-main
 ├── test/                 # Unit tests, each named by the `src` it supports.
@@ -221,16 +227,16 @@ You can test individual tools in the REPL:
 ;; Start a specific DS
 (orch-start-ds-pursuit {:project_id project
                         :conversation_id "conv-1"
-                        :ds_id "process/warm-up-with-challenges"})
+                        :ds_id "process/warm-up"})
 
 ;; Generate and answer questions
 (def q (iviewr-formulate-question {:project_id project
                                    :conversation_id "conv-1"
-                                   :ds_id "process/warm-up-with-challenges"}))
+                                   :ds_id "process/warm-up"}))
 (def a (sur-answer {:project_id project :question (:question q)}))
 (iviewr-interpret-response {:project_id project
                             :conversation_id "conv-1"
-                            :ds_id "process/warm-up-with-challenges"
+                            :ds_id "process/warm-up"
                             :answer (:answer a)
                             :question_asked (:question q)})
 ```

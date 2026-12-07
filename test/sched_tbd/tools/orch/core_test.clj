@@ -27,13 +27,13 @@
                       (teardown-mock-databases)))
 
 (def mock-ds-list
-  [:process/warm-up-with-challenges
+  [:process/warm-up
    :process/detailed-flow
    :data/product-info
    :data/resource-info])
 
 (def mock-ds-info
-  {:process/warm-up-with-challenges
+  {:process/warm-up
    {:DS {:interview-objective "Learn about manufacturing process and challenges"}
     :interview-objective "Learn about manufacturing process and challenges"}
    :process/detailed-flow
@@ -75,11 +75,11 @@
 
     (testing "execute-tool with available DS"
       (with-redefs [sdb/system-DS? (constantly mock-ds-list)
-                    pdb/list-ASCR (constantly [:process/warm-up-with-challenges])
+                    pdb/list-ASCR (constantly [:process/warm-up])
                     pdb/get-ASCR (constantly {:ascr/dstruct mock-ascr
                                               :ascr/completed? false
                                               :ascr/budget-left 8})
-                    pdb/get-active-DS-id (constantly :process/warm-up-with-challenges)
+                    pdb/get-active-DS-id (constantly :process/warm-up)
                     sdb/get-DS-instructions (fn [ds-id] (get mock-ds-info ds-id))]
 
         (let [result (tool-system/execute-tool
@@ -90,7 +90,7 @@
           (is (contains? result :available_ds))
           (is (= 4 (:total_available result)))
           (is (= 0 (:completed_count result)))
-          (is (= "process/warm-up-with-challenges" (:current_active_ds result)))
+          (is (= "process/warm-up" (:current_active_ds result)))
           (is (= "conv-456" (:current_conversation result)))
           (is (true? (:recommendation_needed result)))
           (is (true? (:orchestrator_guide_available result))))))
@@ -145,21 +145,20 @@
 
     (testing "execute-tool with valid DS"
       (with-redefs [sdb/get-DS-instructions (fn [ds-id] (get mock-ds-info ds-id mock-ds-info))
+                    pdb/ensure-conversation! (constantly nil)
                     pdb/put-active-DS-id (constantly nil)
                     pdb/ASCR-exists? (constantly false)
                     pdb/init-ASCR! (constantly nil)
-                    sutil/connect-atm (constantly (atom {:mock "connection"}))
-                    d/q (constantly 12345)
-                    d/transact (constantly nil)]
+                    pdb/put-ASCR-budget-left! (constantly nil)]
 
         (let [result (tool-system/execute-tool
                       tool-config
                       {:project-id "proj-123"
                        :conversation-id "conv-456"
-                       :ds-id "process/warm-up-with-challenges"
+                       :ds-id "process/warm-up"
                        :budget 10})]
           (is (map? result))
-          (is (= "process/warm-up-with-challenges" (:ds_id result)))
+          (is (= "process/warm-up" (:ds_id result)))
           (is (= "Learn about manufacturing process and challenges"
                  (:interview_objective result)))
           (is (= 10 (:budget result)))
@@ -177,12 +176,13 @@
 
     (testing "execute-tool with error"
       (with-redefs [sdb/get-DS-instructions (fn [ds-id] (get mock-ds-info ds-id mock-ds-info))
+                    pdb/ensure-conversation! (constantly nil)
                     pdb/put-active-DS-id (fn [& _] (throw (Exception. "DB error")))]
         (let [result (tool-system/execute-tool
                       tool-config
                       {:project-id "proj-123"
                        :conversation-id "conv-456"
-                       :ds-id "process/warm-up-with-challenges"})]
+                       :ds-id "process/warm-up"})]
           (is (contains? result :error))
           (is (re-find #"DB error" (:error result))))))
 
@@ -222,7 +222,7 @@
 
     (testing "execute-tool with active DS"
       (with-redefs [sutil/connect-atm (constantly (atom {:mock "connection"}))
-                    pdb/get-active-DS-id (constantly :process/warm-up-with-challenges)
+                    pdb/get-active-DS-id (constantly :process/warm-up)
                     pdb/get-ASCR (constantly {:ascr/dstruct mock-ascr
                                               :ascr/completed? false})
                     pdb/mark-ASCR-complete! (constantly nil)
@@ -235,7 +235,7 @@
                        :final-notes "Interview completed successfully"})]
           (is (map? result))
           (is (true? (:success result)))
-          (is (= "process/warm-up-with-challenges" (:ds_id result)))
+          (is (= "process/warm-up" (:ds_id result)))
           (is (contains? result :final_ascr))
           (is (= {:valid true} (:validation_results result))))))
 

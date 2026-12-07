@@ -5,10 +5,15 @@
    [clojure.core.unify :as u]
    [clojure.java.io :as io]
    [clojure.pprint :refer [pprint]]
+   [clojure.set]
    [clojure.string :as str]
    [datahike.api :as d]
    [datahike.pull-api :as dp]
+   [malli.core :as m]
+   [malli.error :as me]
    [mount.core :as mount :refer [defstate]]
+   [promesa.exec :as px]
+   [sched-tbd.embeddings :as emb]
    [sched-tbd.schema :as schema :refer [project-schema-key?]]
    [sched-tbd.sutil :as sutil :refer [connect-atm mocking? resolve-db-id shadow-pid]]
    [sched-tbd.system-db :as sdb]
@@ -69,7 +74,7 @@
   (let [ids (d/q '[:find [?msg-id] :where [_ :message/id ?msg-id]] @(connect-atm pid))]
     (if (empty? ids) 0 (apply max ids))))
 
-(declare get-active-DS-id conversation-exists? surrogate-project?)
+(declare get-active-DS-id conversation-exists? ensure-conversation! surrogate-project? project-exists? embed-message-async! aside-tags)
 
 ;;; See "Map forms" at https://docs.datomic.com/pro/transactions/transactions.html
 ;;; This is typical: You get the eid of the thing you want to add properties to.
@@ -79,19 +84,26 @@
   "Create a message object and add it to current conversation of the database with :project/id = id.
    Return the :message/id.
    Note that this doesn't handle :message/answers-question. That is typically done with update-msg."
-  [{:keys [pid cid from content table code tags pursuing-DS]}]
+  [{:keys [pid cid from content table code tags pursuing-DS answers-question response-type embed?]
+    :or {embed? true}}]
   (assert (keyword? cid))
   (assert (#{:system :human :surrogate :developer-injected :concierge :orchestrator} from))
   (assert (string? content))
   (assert (not= content "null"))
   (if-let [conn (connect-atm pid)]
     (let [msg-id (inc (max-msg-id pid))]
-      (d/transact conn {:tx-data [{:db/id (conversation-exists? pid cid)
+      (d/transact conn {:tx-data [{:db/id (ensure-conversation! pid cid)
                                    :conversation/messages (cond-> #:message{:id msg-id :from from :time (now) :content content}
                                                             table (assoc :message/table (str table))
                                                             (not-empty tags) (assoc :message/tags tags)
                                                             pursuing-DS (assoc :message/pursuing-DS pursuing-DS)
+                                                            answers-question (assoc :message/answers-question answers-question)
+                                                            response-type (assoc :message/response-type response-type)
                                                             code (assoc :message/code code))}]})
+      ;; Embed for semantic search (relevant_q_and_a), in the background. Not the asides: what the expert says to
+      ;; The Concierge or Your Design Partner, and their replies, are about the system, not about the plant.
+      (when (and embed? (not (#{:concierge :orchestrator} from)) (not (some aside-tags tags)))
+        (embed-message-async! pid msg-id content))
       msg-id)
     (throw (ex-info "Could not connect to DB." {:pid pid}))))
 
@@ -188,16 +200,26 @@
 (defn conversation-exists?
   "Return the eid of the conversation if it exists."
   [pid cid]
-  (assert (#{:process :data :resources :optimality} cid))
+  (assert (#{:process :data :resources :optimality :operations} cid))
   (d/q '[:find ?eid .
          :in $ ?cid
          :where [?eid :conversation/id ?cid]]
        @(connect-atm pid) cid))
 
+(defn ensure-conversation!
+  "Return the eid of the conversation, creating it if the project doesn't have it
+   (projects made before :operations was a conversation don't)."
+  [pid cid]
+  (or (conversation-exists? pid cid)
+      (do (d/transact (connect-atm pid) {:tx-data [{:db/id (project-exists? pid)
+                                                    :project/conversations {:conversation/id cid
+                                                                            :conversation/status :not-started}}]})
+          (conversation-exists? pid cid))))
+
 (defn get-conversation
   "For the argument project (pid) return a map of a DB conversation object with the :conversation/messages sorted by :message/id."
   [pid cid]
-  (assert (#{:process :data :resources :optimality} cid))
+  (assert (#{:process :data :resources :optimality :operations} cid))
   (if-let [eid (conversation-exists? pid cid)]
     (-> (resolve-db-id {:db/id eid} (connect-atm pid))
         (update :conversation/messages #(->> % (sort-by :message/id) vec)))
@@ -221,7 +243,7 @@
 (defn put-active-cid!
   [pid cid]
   (let [pid (if @mocking? (shadow-pid pid) pid)]
-    (assert (#{:process :data :resources :optimality} cid))
+    (assert (#{:process :data :resources :optimality :operations} cid))
     (if-let [eid (project-exists? pid)]
       (d/transact (connect-atm pid) {:tx-data [{:db/id eid
                                                 :project/active-conversation cid}]})
@@ -253,17 +275,19 @@
 
 (def conversation-defaults
   [{:conversation/id :process
-    :conversation/active-DS-id :process/warm-up-with-challenges ; We assume things start here.
+    :conversation/active-DS-id :process/warm-up ; We assume things start here.
     :conversation/status :in-progress} ; We assume things start here.
    {:conversation/id :data
     :conversation/status :not-started}
    {:conversation/id :resources
     :conversation/status :not-started}
    {:conversation/id :optimality
+    :conversation/status :not-started}
+   {:conversation/id :operations
     :conversation/status :not-started}])
 
 (defn create-project-db!
-  "Create a new project in the system database and initialize its database to start with DS = :process/warm-up-with-challenges.
+  "Create a new project in the system database and initialize its database to start with DS = :process/warm-up.
    Options:
    - :force-replace? - if true, delete existing project with same ID
    Returns a unique PID (might not be same as the argument)."
@@ -271,7 +295,7 @@
     :or {project-name "Unnamed project"
          cid :process}}]
   (log! :info (str "Creating project: " pid))
-  (assert (#{:process :data :resources :optimality} cid))
+  (assert (#{:process :data :resources :optimality :operations} cid))
   (let [pid (if force-replace? pid (unique-pid pid))
         cfg (sutil/db-cfg-map {:type :project :id pid :in-mem? in-mem?})
         dir (-> cfg :store :path)
@@ -434,15 +458,41 @@
     (d/transact (connect-atm pid) {:tx-data [{:db/id eid :ascr/completed? true}]})
     (log! :error (str "ASCR does not exist: ds-id = " ds-id " pid = " pid))))
 
+(defn ascr-id
+  "The ASCR-id for a DS and, for a parametric DS, a question topic: :<ds-ns>/<ds-name>--<topic>, otherwise the ds-id.
+   The topic goes through sutil/safe-name because the keyword is stored, printed and read back."
+  [ds-id question-topic]
+  (if (str/blank? question-topic)
+    ds-id
+    (keyword (namespace ds-id) (str (name ds-id) "--" (sutil/safe-name question-topic)))))
+
+(defn ascr-id->ds-id
+  "The DS-id of an ASCR-id (the inverse of ascr-id, but losing the topic). No DS-id contains '--'."
+  [ascr-id]
+  (when ascr-id
+    (keyword (namespace ascr-id) (first (str/split (name ascr-id) #"--" 2)))))
+
+(defn resolve-ascr-id
+  "For the step-by-step tools: ds-id (a keyword or string, either a DS-id or an ASCR-id such as
+   resources/basic-inventory--forklifts) and an optional question-topic, as [ds-id ascr-id]."
+  [ds-id question-topic]
+  (let [kw (if (keyword? ds-id) ds-id (keyword (str/replace (str ds-id) #"^:" "")))
+        ds-id (ascr-id->ds-id kw)]
+    [ds-id (if (str/blank? question-topic) kw (ascr-id ds-id question-topic))]))
+
 (defn init-ASCR!
-  "Add a summary data-structure with the given ds-id an budget = 1.0 to the argument project."
-  [pid ds-id]
-  (if-let [eid (project-exists? pid)]
-    (d/transact (connect-atm pid) {:tx-data [{:db/id eid
-                                              :project/ASCRs
-                                              {:ascr/id ds-id
-                                               :ascr/budget-left 1.0}}]})
-    (log! :error (str "Project not found " pid))))
+  "Add an ASCR for ds-id with budget = 1.0 to the argument project.
+   For a parametric DS, give the question-topic; the ASCR's :ascr/id is then (ascr-id ds-id question-topic)."
+  ([pid ds-id] (init-ASCR! pid ds-id nil))
+  ([pid ds-id question-topic]
+   (if-let [eid (project-exists? pid)]
+     (d/transact (connect-atm pid) {:tx-data [{:db/id eid
+                                               :project/ASCRs
+                                               (cond-> {:ascr/id (ascr-id ds-id question-topic)
+                                                        :ascr/ds-id ds-id
+                                                        :ascr/budget-left 1.0}
+                                                 (not (str/blank? question-topic)) (assoc :ascr/question-topic question-topic))}]})
+     (log! :error (str "Project not found " pid)))))
 
 (defn get-questioning-budget-left!
   "The project contains dstruct objects for everything that has been started.
@@ -450,10 +500,10 @@
    returns the value of :ascr/budget-left for the given ds-id.
    This will create the summary data structure if it doesn't exist."
   [pid ds-id]
-  (assert (or (nil? ds-id) ((sdb/system-DS?) ds-id)))
+  (assert (or (nil? ds-id) ((sdb/system-DS?) (ascr-id->ds-id ds-id))))
   (if-let [eid (ASCR-exists? pid ds-id)]
     (d/q '[:find ?left . :in $ ?eid :where [?eid :ascr/budget-left ?left]] @(connect-atm pid) eid)
-    (do (when ds-id (init-ASCR! pid ds-id))
+    (do (when ds-id (init-ASCR! pid (ascr-id->ds-id ds-id) (second (str/split (name ds-id) #"--" 2))))
         1.0)))
 
 (def default-DS-budget-decrement 0.05)
@@ -463,14 +513,14 @@
    If it does, decrement the same-named summary structure objec by that value.
    Otherwise, decrement the same-named object by the db/default-DS-budget-decrement."
   [pid ds-id]
-  (assert ((sdb/system-DS?) ds-id))
+  (assert ((sdb/system-DS?) (ascr-id->ds-id ds-id)))
   (let [val (get-questioning-budget-left! pid ds-id)
         dec-val (or (d/q '[:find ?dec-val .
                            :in $ ?ds-id
                            :where
                            [?e :DS/id ?ds-id]
                            [?e :DS/budget-decrement ?dec-val]]
-                         @(connect-atm :system) ds-id)
+                         @(connect-atm :system) (ascr-id->ds-id ds-id))
                     default-DS-budget-decrement)
         eid (d/q '[:find ?eid .
                    :in $ ?ds-id
@@ -825,15 +875,511 @@
                        base-bindings
                        rest-results)))))))
 
+;;; ======================================================================================================
+;;; The following support the tools ported from sched6 (edit_DPO, edit_SAST, edit_deployment, delegate_DS_interview,
+;;; relevant_q_and_a, discuss_with_expert, start_surrogate_expert, set_project_summary). Adapted from sched6.project-db.
+;;; ======================================================================================================
+(defn max-id
+  "Return the current highest value of the argument id attribute (e.g. :DPO/id) in the project, or 0."
+  [pid id-key]
+  (let [ids (d/q '[:find [?id ...] :in $ ?id-key :where [_ ?id-key ?id]] @(connect-atm pid) id-key)]
+    (if (empty? ids) 0 (apply max ids))))
+
+(defn get-msg-by-id
+  "Return the message with the argument :message/id, whatever its conversation, without its embedding."
+  [pid mid]
+  (when-let [eid (d/q '[:find ?eid . :in $ ?mid :where [?eid :message/id ?mid]] @(connect-atm pid) mid)]
+    (-> (dp/pull @(connect-atm pid) '[*] eid) (dissoc :db/id :message/embedding))))
+
+(defn get-project-name
+  [pid]
+  (d/q '[:find ?name . :where [_ :project/name ?name]] @(connect-atm pid)))
+
+;;; ------------------------------- project summary, surrogate agent instructions, log --------------------
+(defn add-claim!
+  "Add a claim (ground proposition, a list) to the project, e.g. (deployed 3 1)."
+  ([pid claim] (add-claim! pid claim {}))
+  ([pid claim {:keys [confidence]}]
+   (assert (list? claim) "Claim must be a list")
+   (d/transact (connect-atm pid) {:tx-data [{:db/id (project-exists? pid)
+                                             :project/claims (cond-> {:claim/string (str claim)}
+                                                               confidence (assoc :claim/confidence confidence))}]})))
+
+(defn put-project-summary!
+  [pid summary-text]
+  (when-let [eid (project-exists? pid)]
+    (d/transact (connect-atm pid) {:tx-data [{:db/id eid :project/summary summary-text}]})))
+
+(defn get-project-summary
+  "Return the :project/summary string, or nil if not set."
+  [pid]
+  (d/q '[:find ?s . :where [_ :project/summary ?s]] @(connect-atm pid)))
+
+(defn get-surrogate-agent-instructions
+  "Return the per-project surrogate agent-instructions string, or nil if not set."
+  [pid]
+  (d/q '[:find ?ai . :where [_ :surrogate/agent-instructions ?ai]] @(connect-atm pid)))
+
+(defn put-surrogate-agent-instructions!
+  [pid text]
+  (when-let [eid (project-exists? pid)]
+    (d/transact (connect-atm pid) {:tx-data [{:db/id eid :project/surrogate {:surrogate/agent-instructions text}}]})))
+
+(defn put-log!
+  "Create an entry in :project/log-entries."
+  [pid text]
+  (when-let [eid (project-exists? pid)]
+    (d/transact (connect-atm pid) {:tx-data [{:db/id eid :project/log-entries {:log-entry/text text
+                                                                               :log-entry/timestamp (now)}}]})))
+
+;;; ------------------------------- ASCRs (parametric DS) ---------------------------------------------
+(defn get-ASCRs-of-DS
+  "Every ASCR of DS ds-id (several for a parametric DS), each as get-ASCR returns it, completed ones only
+   unless all? is true. ASCRs from before :ascr/ds-id existed are found by their :ascr/id."
+  [pid ds-id & {:keys [all?]}]
+  (->> (d/q '[:find [?id ...] :in $ ?ds-id :where [?e :ascr/ds-id ?ds-id] [?e :ascr/id ?id]] @(connect-atm pid) ds-id)
+       (into (if (ASCR-exists? pid ds-id) #{ds-id} #{}))
+       sort
+       (mapv #(get-ASCR pid %))
+       (filterv #(or all? (:ascr/completed? %)))))
+
+(defn get-ASCR-summaries
+  "A vector of {:ascr/id :ascr/ds-id :ascr/question-topic :ascr/budget-left :ascr/completed?} for the project's ASCRs."
+  [pid]
+  (let [conn @(connect-atm pid)]
+    (->> (d/q '[:find [?e ...] :where [?e :ascr/id]] conn)
+         (mapv #(dp/pull conn [:ascr/id :ascr/ds-id :ascr/question-topic :ascr/budget-left :ascr/completed?] %))
+         (mapv #(update % :ascr/ds-id (fn [d] (or d (ascr-id->ds-id (:ascr/id %))))))
+         (sort-by :ascr/id)
+         vec)))
+
+(defn put-ASCR-budget-left!
+  "Set the ASCR's budget-left to the given value."
+  [pid ascr-id budget-left]
+  (when-let [eid (ASCR-exists? pid ascr-id)]
+    (d/transact (connect-atm pid) {:tx-data [{:db/id eid :ascr/budget-left budget-left}]})))
+
+;;; ------------------------------- Steps (background tasks) ---------------------------------------------
+(defn add-step!
+  "Add a Step to the project. Returns its :step/id, or nil if the object was invalid.
+   Background tools add a :pending step before launching and call finish-step! when it settles."
+  [pid obj]
+  (let [id (-> (max-id pid :step/id) inc)
+        obj (-> obj (assoc :step/id id) (assoc :step/timestamp (now)))]
+    (if (m/validate schema/Step obj)
+      (do (d/transact (connect-atm pid) {:tx-data [{:db/id (project-exists? pid) :project/steps obj}]})
+          id)
+      (do (log! :error (str "Invalid Step object: " (me/humanize (m/explain schema/Step obj))))
+          nil))))
+
+(defn finish-step!
+  "Record the terminal state of a background task's Step: status is :completed or :failed.
+   detail, when given, replaces :step/action-data so a poller can see why it failed."
+  ([pid step-id status] (finish-step! pid step-id status nil))
+  ([pid step-id status detail]
+   (when-let [eid (d/q '[:find ?eid . :in $ ?sid :where [?eid :step/id ?sid]] @(connect-atm pid) step-id)]
+     (d/transact (connect-atm pid) {:tx-data [(cond-> {:db/id eid :step/status status}
+                                                detail (assoc :step/action-data (str detail)))]}))))
+
+(defn get-steps
+  "All the project's steps, by :step/id. Each has :step/id, :step/action-type, :step/timestamp and maybe :step/status, :step/action-data."
+  [pid]
+  (let [conn @(connect-atm pid)]
+    (->> (d/q '[:find [?eid ...] :where [?eid :step/id]] conn)
+         (mapv #(-> (dp/pull conn '[*] %) (dissoc :db/id)))
+         (sort-by :step/id)
+         vec)))
+
+(defn find-pending-ds-interview
+  "Return the step map for a pending :ds-interview step matching the given ds-id and optional question-topic, or nil."
+  [pid ds-id question-topic]
+  (->> (get-steps pid)
+       (filter #(and (= :ds-interview (:step/action-type %)) (= :pending (:step/status %))))
+       (filter (fn [step]
+                 (when-let [data (some-> (:step/action-data step) edn/read-string)]
+                   (and (= (str (:ds-id data)) (str ds-id))
+                        (= (:question-topic data) question-topic)))))
+       first))
+
+;;; ------------------------------- SASTs (Scheduling Action Sentence Types) ------------------------------
+(defn get-SASTs
+  "Get all SASTs for the project, by :SAST/id."
+  [pid]
+  (let [conn (connect-atm pid)]
+    (->> (d/q '[:find [?eid ...] :where [?eid :SAST/id]] @conn)
+         (mapv #(resolve-db-id {:db/id %} conn))
+         (sort-by :SAST/id)
+         vec)))
+
+(defn normalize-sentence
+  "The form in which two SAST sentences are compared for sameness: case, whitespace and trailing punctuation do not distinguish them."
+  [s]
+  (-> (str s) str/trim str/lower-case (str/replace #"\s+" " ") (str/replace #"[.!;:,]+$" "")))
+
+(defn duplicate-SAST
+  "The active SAST whose sentence is the same (normalize-sentence) as the argument, or nil."
+  [pid sentence]
+  (let [target (normalize-sentence sentence)]
+    (some #(when (and (= :active (:SAST/status %)) (= target (normalize-sentence (:SAST/sentence %)))) %)
+          (get-SASTs pid))))
+
+(defn add-SAST!
+  "Add a SAST to the project and record an :edit-SAST step. Returns the assigned :SAST/id.
+   Throws an ex-info naming the problem (:errors, or :duplicate-of an existing :SAST/id) on an invalid or duplicate SAST.
+   source names who asked: the DS post-processing, the edit_SAST tool, etc."
+  [pid {:keys [sentence status remarks processing-stage type source]}]
+  (let [sast-id (inc (max-id pid :SAST/id))
+        sast (cond-> #:SAST{:id sast-id :sentence sentence :status (or status :active)}
+               remarks          (assoc :SAST/remarks remarks)
+               processing-stage (assoc :SAST/processing-stage processing-stage)
+               type             (assoc :SAST/type type))]
+    (when-not (m/validate schema/SAST sast)
+      (throw (ex-info (str "Invalid SAST: " (me/humanize (m/explain schema/SAST sast)))
+                      {:errors (me/humanize (m/explain schema/SAST sast)) :sast sast})))
+    (when-let [dup (duplicate-SAST pid sentence)]
+      (throw (ex-info (str "SAST " (:SAST/id dup) " already says this: " (:SAST/sentence dup))
+                      {:duplicate-of (:SAST/id dup) :sast sast})))
+    (d/transact (connect-atm pid) {:tx-data [{:db/id (project-exists? pid) :project/SASTs sast}]})
+    (add-step! pid {:step/action-type :edit-SAST
+                    :step/action-data (str (cond-> {:operation "add" :SAST/id sast-id}
+                                             source (assoc :source source)))})
+    sast-id))
+
+(defn modify-SAST!
+  "Modify an existing SAST. Updates status, superseded-by, remarks, processing-stage, and/or type."
+  [pid sast-id updates]
+  (let [eid (d/q '[:find ?e . :in $ ?id :where [?e :SAST/id ?id]] @(connect-atm pid) sast-id)]
+    (when-not eid (throw (ex-info (str "No SAST with id " sast-id) {:sast-id sast-id})))
+    (d/transact (connect-atm pid)
+                {:tx-data [(cond-> {:db/id eid}
+                             (:status updates)           (assoc :SAST/status (:status updates))
+                             (:superseded-by updates)    (assoc :SAST/superseded-by (:superseded-by updates))
+                             (:remarks updates)          (assoc :SAST/remarks (:remarks updates))
+                             (:processing-stage updates) (assoc :SAST/processing-stage (:processing-stage updates))
+                             (:type updates)             (assoc :SAST/type (:type updates)))]})
+    sast-id))
+
+(def sast-suggestion-json-schema
+  "JSON schema (LangChain4j tool-parameter form) for the sast_suggestions an agent returns instead of writing SASTs itself."
+  {:type :array
+   :description (str "SAST changes you RECOMMEND. Do not assume they will be made: the orchestrator decides. "
+                     "Use action 'modify' with SAST_id to change an existing SAST (retract a duplicate, retag its type/stage); "
+                     "use 'add' only for a sentence no existing SAST says.")
+   :items {:type :object
+           :properties {:action           {:type :string  :description "add or modify"}
+                        :SAST_id          {:type :integer :description "For modify: the existing SAST/id"}
+                        :sentence         {:type :string  :description "For add: an imperative template naming its variables, e.g. 'Authorize $HOURS h of overtime on $DATE for job $JOB'"}
+                        :type             {:type :string  :description "primary (a MiniZinc decision) or recourse (a lever the post-processor recommends)"}
+                        :processing_stage {:type :string  :description "pre-processing, processing, or post-processing"}
+                        :status           {:type :string  :description "For modify: active, retracted, superseded, pedagogical"}
+                        :rationale        {:type :string  :description "Why, citing what the expert said"}}
+           :required [:action :rationale]}})
+
+(defn ->sast-suggestion
+  "Convert one agent JSON suggestion (string or keyword keys, string values) into a plain-keyword-keyed map with keyword enum values."
+  [m]
+  (let [g   (fn [k] (or (get m k) (get m (keyword k))))
+        kw  (fn [v] (cond (keyword? v) v (string? v) (keyword v)))
+        sid (g "SAST_id")]
+    (cond-> {}
+      (kw (g "action"))           (assoc :action (kw (g "action")))
+      (kw (g "type"))             (assoc :type (kw (g "type")))
+      (kw (g "processing_stage")) (assoc :processing-stage (kw (g "processing_stage")))
+      (kw (g "status"))           (assoc :status (kw (g "status")))
+      (g "sentence")              (assoc :sentence (g "sentence"))
+      (integer? sid)              (assoc :sast-id (long sid))
+      (g "rationale")             (assoc :rationale (g "rationale"))
+      (kw (g "source"))           (assoc :source (kw (g "source"))))))
+
+(defn read-sast-suggestions
+  "The vector of suggestion maps in an EDN string, or [] when there is none or it does not read."
+  [s]
+  (or (try (when (string? s) (let [v (edn/read-string s)] (when (vector? v) v)))
+           (catch Throwable _ nil))
+      []))
+
+;;; ------------------------------- DPOs and solutions --------------------------------------------------
+(defn DPO-exists?
+  [pid id]
+  (d/q '[:find ?eid . :in $ ?id :where [?eid :DPO/id ?id]] @(connect-atm pid) id))
+
+(defn get-DPO
+  [pid id]
+  (when-let [eid (DPO-exists? pid id)]
+    (resolve-db-id {:db/id eid} (connect-atm pid))))
+
+(defn get-DPOs
+  "Get all development plans of the project."
+  [pid]
+  (let [conn (connect-atm pid)]
+    (->> (d/q '[:find [?eid ...] :where [?eid :DPO/id]] @conn)
+         (mapv #(resolve-db-id {:db/id %} conn))
+         (sort-by :DPO/id)
+         vec)))
+
+(defn put-DPO!
+  "Store a development plan object (DPO) for the project; it replaces the one with the same :DPO/id."
+  [pid dpo]
+  (when-not (m/validate schema/DPO dpo)
+    (throw (ex-info (str "Invalid DPO: " (me/humanize (m/explain schema/DPO dpo))) {:dpo dpo})))
+  (d/transact (connect-atm pid) {:tx-data [{:db/id (project-exists? pid) :project/DPOs dpo}]}))
+
+(defn delete-DPO!
+  [pid id]
+  (when-let [eid (DPO-exists? pid id)]
+    (d/transact (connect-atm pid) {:tx-data [[:db/retractEntity eid]]})
+    id))
+
+(defn put-DPO-reviewer-output!
+  "Store reviewer output on a DPO. reviewer-output is a map {:to_my_colleague str :to_the_developers str}."
+  [pid dpo-id reviewer-output]
+  (when-let [eid (DPO-exists? pid dpo-id)]
+    (d/transact (connect-atm pid) {:tx-data [{:db/id eid :DPO/reviewer-output (pr-str reviewer-output)}]})))
+
+(defn put-DPO-sast-suggestions!
+  "Append suggestions (raw agent maps or already-converted ones) to the DPO's :DPO/sast-suggestion, each tagged with source."
+  [pid dpo-id source suggestions]
+  (when (seq suggestions)
+    (when-let [eid (DPO-exists? pid dpo-id)]
+      (let [existing (read-sast-suggestions (d/q '[:find ?s . :in $ ?e :where [?e :DPO/sast-suggestion ?s]] @(connect-atm pid) eid))
+            added    (mapv #(assoc (->sast-suggestion %) :source source) suggestions)]
+        (d/transact (connect-atm pid) {:tx-data [{:db/id eid :DPO/sast-suggestion (pr-str (into existing added))}]})
+        (count added)))))
+
+(defn get-solutions-for-DPO
+  "All solutions (current and orphaned) that refer to a DPO, sorted by :solution/id."
+  [pid dpo-id]
+  (->> (d/q '[:find [(pull ?s [*]) ...] :in $ ?dpo-id :where [?s :solution/referring-dpo ?dpo-id]]
+            @(connect-atm pid) (long dpo-id))
+       (sort-by :solution/id)
+       vec))
+
+;;; ------------------------------- Deployments ------------------------------------------------------------
+(defn get-deployments
+  "All deployments of the project, by :deployment/id."
+  [pid]
+  (let [conn (connect-atm pid)]
+    (->> (d/q '[:find [?eid ...] :where [?eid :deployment/id]] @conn)
+         (mapv #(resolve-db-id {:db/id %} conn))
+         (sort-by :deployment/id)
+         vec)))
+
+(defn get-deployment
+  [pid deployment-id]
+  (when-let [eid (d/q '[:find ?eid . :in $ ?id :where [?eid :deployment/id ?id]] @(connect-atm pid) (long deployment-id))]
+    (resolve-db-id {:db/id eid} (connect-atm pid))))
+
+(defn put-deployment!
+  "Record a deployment; :deployment/id and :deployment/created are assigned here. Returns the id."
+  [pid obj]
+  (let [id (-> (max-id pid :deployment/id) inc)
+        obj (assoc obj :deployment/id id :deployment/created (now))]
+    (when-let [ex (m/explain schema/Deployment obj)]
+      (throw (ex-info "Invalid deployment" {:errors (me/humanize ex)})))
+    (d/transact (connect-atm pid) {:tx-data [{:db/id (project-exists? pid) :project/deployments obj}]})
+    id))
+
+(defn update-deployment!
+  "Merge attrs (e.g. a new :deployment/commit or :deployment/status) into an existing deployment."
+  [pid deployment-id attrs]
+  (if-let [eid (d/q '[:find ?eid . :in $ ?id :where [?eid :deployment/id ?id]] @(connect-atm pid) (long deployment-id))]
+    (d/transact (connect-atm pid) {:tx-data [(assoc attrs :db/id eid)]})
+    (throw (ex-info (str "No deployment " deployment-id) {:pid pid}))))
+
+;;; ------------------------------- Project files --------------------------------------------------------
+(declare embed-file-async!)
+
+(defn add-file-to-project!
+  "Copy the file at source-path into the project's files/ directory and record it. The stored name is the unique
+   :project-file/id (filename--currentTimeMillis). Prior versions (same name) lose their embedding, so retrieval sees
+   only the newest. Returns the file-id."
+  ([pid source-path] (add-file-to-project! pid source-path :project-brief))
+  ([pid source-path purpose] (add-file-to-project! pid source-path purpose {}))
+  ([pid source-path purpose {:keys [text]}]
+   (let [target-dir (sutil/files-directory (sutil/get-db-cfg pid))]
+     (io/make-parents (str target-dir "dummy"))
+     (if (.exists (io/file source-path))
+       (let [source (io/file source-path)
+             fname (.getName source)
+             file-id (str fname "--" (System/currentTimeMillis))
+             text (or text (when (#{:project-brief} purpose) (slurp source)))
+             conn (connect-atm pid)]
+         (io/copy source (io/file target-dir file-id))
+         (d/transact conn {:tx-data [{:db/id (project-exists? pid)
+                                      :project/files (cond-> #:project-file{:id file-id :name fname :purpose purpose :timestamp (now)}
+                                                       text (assoc :project-file/text text))}]})
+         (let [stale (d/q '[:find ?e ?emb :in $ ?fname ?new-id
+                            :where [?e :project-file/name ?fname] [?e :project-file/id ?id] [(not= ?id ?new-id)] [?e :project-file/embedding ?emb]]
+                          @conn fname file-id)]
+           (when (seq stale)
+             (d/transact conn {:tx-data (mapv (fn [[e v]] [:db/retract e :project-file/embedding v]) stale)})))
+         (when text (embed-file-async! pid file-id text))
+         file-id)
+       (log! :error (str "File does not exist: " source-path))))))
+
+(defn get-project-files
+  "The project's files of the given purpose (all of them without one), newest version of each name only, each with :path."
+  ([pid] (get-project-files pid nil))
+  ([pid purpose]
+   (let [dir (sutil/files-directory (sutil/get-db-cfg pid))
+         conn @(connect-atm pid)]
+     (->> (d/q '[:find [?eid ...] :where [?eid :project-file/id]] conn)
+          (map #(dp/pull conn '[:project-file/id :project-file/name :project-file/purpose :project-file/timestamp :project-file/text] %))
+          (filter #(or (nil? purpose) (= purpose (:project-file/purpose %))))
+          (group-by :project-file/name)
+          vals
+          (map #(last (sort-by :project-file/timestamp %)))
+          (sort-by :project-file/name)
+          (mapv #(assoc % :path (str (io/file dir (:project-file/id %)))))))))
+
+;;; ------------------------------- Web pages (start_surrogate_expert website_url) --------------------------
+(defn put-web-page!
+  "Add a crawled web page (a schema/WebPage-shaped map, with child pages) to the project."
+  [pid page]
+  (d/transact (connect-atm pid) {:tx-data [{:db/id (project-exists? pid) :project/web-pages page}]}))
+
+;;; ------------------------------- Embeddings and semantic search -------------------------------------------
+(defn embed-message-async!
+  "Generate and store an embedding for a message, in the background. Returns nil at once."
+  [pid mid content]
+  (px/submit!
+   (fn []
+     (try
+       (when-let [embedding (emb/embed-text content)]
+         (when-let [eid (d/q '[:find ?eid . :in $ ?mid :where [?eid :message/id ?mid]] @(connect-atm pid) mid)]
+           (d/transact (connect-atm pid) {:tx-data [{:db/id eid :message/embedding (emb/embedding-object embedding)}]})))
+       (catch Exception e
+         (log! :error (str "Exception embedding message " mid ": " (.getMessage e)))))))
+  nil)
+
+(defn embed-file-async!
+  "Generate and store an embedding for a project file, in the background."
+  [pid file-id content]
+  (px/submit!
+   (fn []
+     (try
+       (when-let [embedding (emb/embed-text content)]
+         (when-let [eid (d/q '[:find ?eid . :in $ ?id :where [?eid :project-file/id ?id]] @(connect-atm pid) file-id)]
+           (d/transact (connect-atm pid) {:tx-data [{:db/id eid :project-file/embedding (emb/embedding-object embedding)}]})))
+       (catch Exception e
+         (log! :error (str "Exception embedding project-file " file-id ": " (.getMessage e)))))))
+  nil)
+
+(defn find-similar-messages
+  "Messages of the project semantically similar to query-text, most similar first, each with :similarity-score.
+   Options :top-n (default 8) and :min-similarity (default 0.4)."
+  ([pid query-text] (find-similar-messages pid query-text {}))
+  ([pid query-text {:keys [top-n min-similarity] :or {top-n 8 min-similarity 0.4}}]
+   (let [conn @(connect-atm pid)
+         embedded (->> (d/q '[:find [(pull ?m [* {:message/embedding [*]}]) ...] :where [?m :message/embedding]] conn)
+                       (keep (fn [m] (when-let [e (emb/parse-embedding (:message/embedding m))] (assoc m ::parsed e)))))
+         model (->> embedded (map (comp :model ::parsed)) frequencies (sort-by val >) ffirst)]
+     (when-let [query-emb (and model (emb/embed-text query-text model))]
+       (->> embedded
+            (filter #(= model (:model (::parsed %))))
+            (map (fn [m] (-> m
+                             (dissoc ::parsed :message/embedding :db/id)
+                             (assoc :similarity-score (emb/cosine-similarity query-emb (:v (::parsed m)))))))
+            (filter #(>= (:similarity-score %) min-similarity))
+            (sort-by :similarity-score >)
+            (take top-n)
+            vec)))))
+
+(defn make-Q&A-pair
+  "Given a message, return {:question q :answer a}, finding its counterpart if there is one."
+  [pid {:message/keys [id answers-question] :as msg}]
+  (if answers-question
+    (if-let [q (get-msg-by-id pid answers-question)]
+      {:question q :answer msg}
+      {:answer msg})
+    (if-let [a-id (d/q '[:find ?a-id . :in $ ?q-id :where [?eid :message/answers-question ?q-id] [?eid :message/id ?a-id]]
+                       @(connect-atm pid) id)]
+      {:question msg :answer (get-msg-by-id pid a-id)}
+      {:question msg})))
+
+(defn search-with-adaptive-threshold
+  "Search for similar messages, adjusting the threshold to get 10-20 of them."
+  [pid context-text]
+  (loop [threshold 0.5
+         attempts 0]
+    (let [result (find-similar-messages pid context-text {:min-similarity threshold :top-n 25})
+          n (count result)]
+      (cond
+        (> attempts 5)  result
+        (< threshold 0.0) result
+        (< n 10) (recur (- threshold 0.1)  (inc attempts))
+        (> n 20) (recur (+ threshold 0.05) (inc attempts))
+        :else result))))
+
+(defn get-relevant-conversation
+  "Return a vector of relevant conversation Q&A pairs ({:question msg :answer msg}) for query-text.
+   Without embeddings (no Ollama), falls back to the messages sharing the most words with query-text."
+  [pid query-text]
+  (let [candidates (search-with-adaptive-threshold pid query-text)]
+    (if (seq candidates)
+      (->> candidates (mapv #(make-Q&A-pair pid %)) distinct vec)
+      (let [words (fn [s] (->> (str/split (str/lower-case (str s)) #"\W+") (remove #(< (count %) 4)) set))
+            qw (words query-text)]
+        (->> (get-all-messages pid)
+             (remove aside?)
+             (map #(assoc % :overlap (count (clojure.set/intersection qw (words (:message/content %))))))
+             (filter #(pos? (:overlap %)))
+             (sort-by :overlap >)
+             (take 8)
+             (mapv #(make-Q&A-pair pid (dissoc % :overlap :message/conversation :message/embedding)))
+             distinct
+             vec)))))
+
+(defn get-relevant-conversation-ds
+  "Relevant Q/A pairs, as [{:from .. :content ..} ...], for interviewing ds-id (and question-topic) -- at most 8 pairs."
+  [pid ds-id question-topic]
+  (try
+    (let [context-text (or (not-empty question-topic)
+                           (some->> (:keywords (sdb/get-DS-instructions ds-id)) not-empty (str/join ", ") (str "Keywords: "))
+                           (:interview-objective (sdb/get-DS-instructions ds-id)))]
+      (->> (get-relevant-conversation pid context-text)
+           (take 8)
+           (mapcat (fn [{:keys [question answer]}]
+                     (cond-> []
+                       question (conj {:from (:message/from question) :content (:message/content question)})
+                       answer   (conj {:from (:message/from answer) :content (:message/content answer)}))))
+           vec))
+    (catch Exception e
+      (log! :error (str "Error in get-relevant-conversation-ds: " (.getMessage e)))
+      [])))
+
 ;;; -------------------------- Starting and stopping ------------------------------
+(defn missing-schema-attrs
+  "Attributes the current code writes that this project's DB has never heard of.
+   Datahike is schema-on-write, so writing one of these throws rather than being ignored."
+  [pid]
+  (let [known (set (keys (d/schema @(connect-atm pid))))]
+    (->> schema/db-schema-proj
+         (remove #(known (:db/ident %)))
+         vec)))
+
+(defn ensure-schema!
+  "Teach an existing project DB the attributes added since it was created. Returns the idents added."
+  [pid]
+  (let [missing (missing-schema-attrs pid)]
+    (when (seq missing)
+      (d/transact (connect-atm pid) (vec missing))
+      (log! :info (str "Project " pid " gained " (count missing) " schema attributes.")))
+    (mapv :db/ident missing)))
+
 (defn register-project-dbs!
-  "Register all project databases from the system database"
+  "Register all project databases from the system database.
+   Each is brought up to the current schema as it is registered: a project made under an older
+   schema is readable but not writable (for the new attributes) until it is."
   []
   (doseq [id (sdb/list-projects)]
     (let [proj-cfg (sutil/db-cfg-map {:type :project :id id})]
       (when (d/database-exists? proj-cfg)
         (log! :info (str "Registering project database: " id))
-        (sutil/register-db id proj-cfg)))))
+        (sutil/register-db id proj-cfg)
+        (try (ensure-schema! id)
+             (catch Throwable e
+               (log! :error (str "Could not bring " id " up to schema: " (.getMessage e)))))))))
 
 (defn init-all-dbs!
   "Initialize system database and register all project databases"

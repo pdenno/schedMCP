@@ -1,83 +1,70 @@
-(ns sched-tbd.iviewr.domain.process.job-shop-u
+(ns sched-tbd.tools.iviewr.domain.process.job-shop-u
   "(1) Define the a discovery schema for job-shop scheduling problems where each job potentially follows a unique process.
    (2) Define well-formedness constraints for this structure. These can also be used to check the structures produced by the interviewer."
   (:require
-   [clojure.pprint                 :refer [cl-format pprint]]
-   [clojure.spec.alpha             :as s]
-   [mount.core                     :as mount :refer [defstate]]
-   [sched-tbd.tools.orch.ds-util   :as dsu :refer [ds-complete? ds-valid?]]
-   [sched-tbd.project-db           :as pdb]
-   [sched-tbd.system-db            :as sdb]
-   [sched-tbd.util                 :as util :refer [alog!]]))
+   [clojure.pprint :refer [cl-format pprint]]
+   [mount.core :as mount :refer [defstate]]
+   [sched-tbd.tools.orch.ds-util :as dsu :refer [annotated-schema]]
+   [sched-tbd.system-db :as sdb]
+   [sched-tbd.util :as util :refer [log!]]))
 
-(s/def :job-shop-u/DS-message (s/keys :req-un [::message-type ::interview-objective ::interviewer-agent ::DS]))
-(s/def ::message-type #(= % :DS-INSTRUCTIONS))
-(s/def ::interview-objective string?)
-(s/def ::interviewer-agent #(= % :process))
+;;; ============================== Malli Schemas ==============================
 
-(s/def ::comment string?) ; About annotations
+(def quantity-schema
+  [:map
+   [:units (annotated-schema :string)]
+   [:value-string (annotated-schema :string)]])
 
-(s/def ::DS (s/keys :req-un [::unit-processes]
-                      :opt-un [::msg-id ::DS-ref ::DS-id]))
-(s/def ::DS-id #(= % :process/job-shop--unique))
-(s/def ::unit-processes (s/coll-of ::process :kind vector?))
+(def thing-with-quantity-schema
+  [:map
+   [:item-id (annotated-schema :string)]
+   [:quantity quantity-schema]])
 
-;;; --------------------------------- This is all borrowed from flow_shop.clj
-(s/def ::process (s/keys :req-un [::process-id] :opt-un [::duration ::inputs ::outputs ::resources]))
-(s/def ::process-id (s/or :normal :process-id/val :annotated ::annotated-process-id))
-(s/def ::annotated-process-id (s/keys :req-un [:process-id/val ::comment]))
-(s/def :process-id/val string?)
+(def thing-with-origin-schema
+  [:map
+   [:item-id (annotated-schema :string)]
+   [:from (annotated-schema :string)]])
 
-(s/def ::thing (s/or :normal :thing/val :quantified ::thing-with-quantity :originated ::thing-with-origin))
-(s/def ::thing-with-quantity (s/keys :req-un [::item-id ::quantity]))
-(s/def ::thing-with-origin (s/keys :req-un [::item-id ::from]))
-(s/def :thing/val string?)
+(def thing-schema
+  [:or
+   :string
+   thing-with-quantity-schema
+   thing-with-origin-schema])
 
-(s/def ::item-id (s/or :normal :item-id/val :annotated ::annotated-item-id))
-(s/def ::annotated-item-id (s/keys :req-un [:item-id/val ::comment]))
-(s/def :item-id/val string?)
+(def input-with-origin-schema
+  [:map
+   [:item-id :string]
+   [:from :string]])
 
-(s/def ::quantity (s/or :normal :quantity/val :annotated ::annotated-quantity))
-(s/def :quantity/val (s/or :normal (s/keys :req-un [::units ::value-string]) :annotated ::annotated-quantity))
-(s/def ::units (s/or :normal :units/val  :annotated ::annotated-units))
-(s/def ::annotated-quantity (s/keys :req-un [:units/val ::comment]))
-(s/def :units/val string?)
+(def input-schema
+  [:or
+   thing-schema
+   input-with-origin-schema])
 
-(s/def ::units (s/or :normal :units/val :annotated ::annotated-units))
-(s/def :units/val string?)
-(s/def ::annotated-units (s/keys :req-un [:units/val ::comment]))
-(s/def ::value-string (s/or :normal :value-string/val :annotated ::annotated-value-string))
-(s/def ::annotated-value-string (s/keys :req-un [:value-string/val ::comment]))
-(s/def :value-string/val string?)
+(def process-schema
+  [:map
+   [:process-id (annotated-schema :string)]
+   [:inputs {:optional true} (annotated-schema [:vector input-schema])]
+   [:outputs {:optional true} (annotated-schema [:vector thing-schema])]
+   [:resources {:optional true} (annotated-schema [:vector :string])]
+   [:duration {:optional true} (annotated-schema quantity-schema)]])
 
-(s/def ::inputs (s/or :normal :inputs/val :annotated ::annotated-inputs))
-(s/def :inputs/val (s/coll-of :input/val :kind vector?))
-(s/def :input/val  (s/or :simple ::thing :with-origin ::input-with-origin))
-(s/def ::input-with-origin (s/keys :req-un [::item-id ::from]))
-(s/def ::annotated-inputs (s/keys :req-un [:inputs/val ::comment]))
-(s/def ::from (s/or :normal :from/val :annotated ::annotated-from))
-(s/def :from/val string?)
-(s/def ::annotated-from (s/keys :req-un [:from/val ::comment]))
+(def job-shop-u-DS-schema
+  [:map {:closed true}
+   [:unit-processes [:vector process-schema]]])
 
-(s/def ::outputs (s/or :normal :outputs/val :annotated ::annotated-outputs))
-(s/def :outputs/val (s/coll-of :input/val :kind vector?))
-(s/def :input/val  ::thing)
-(s/def ::annotated-outputs (s/keys :req-un [:outputs/val ::comment]))
+;;; ============================== DS Definition ==============================
+(dsu/write-ds-lookup! :process/job-shop-unique)
 
-(s/def ::resources (s/or :normal :resources/val :annotated ::annotated-resources))
-(s/def :resources/val (s/coll-of string? :kind vector?))
-(s/def ::annotated-resources (s/keys :req-un [:resources/val ::comment]))
-
-(s/def ::item-id string?)
-
-;;; (s/explain :job-shop-u/DS-message jshopu/job-shop-u)
 (def job-shop-u
   "A pprinted (JSON?) version of this is what we'll provide to the interviewer at the start of a job-shop-u problem."
-  {:message-type :DS-INSTRUCTIONS
-   :interviewer-agent :process
+  {:id :process/job-shop-unique
+   :budget-decrement 0.10
+   :keywords ["process sequence" "workcenter" "operation" "task duration" "operation inputs" "operation outputs"]
+
    :interview-objective (str "These DS-INSTRUCTIONS assumes the interviewees' production operates as a 'true' job shop -- an arrangement where possibly every job has a unique process plan.\n"
                              "The purpose of these DS-INSTRUCTIONS are to describe unit processes of jobs, their inputs, outputs, resources, and (sometimes) typical duration.\n"
-                             "A unit process (you might define this term in your interview) is a a fundamental step in the production chain where a specific transformation\n" ; ToDo Could use a link to 'unit process'.
+                             "A unit process (you might define this term in your interview) is a a fundamental step in the production chain where a specific transformation\n"
                              "or change is applied to a material or component.\n"
                              "The property unit-processes is a list of all processes objects the interviewees deem relevant to production scheduling.\n"
                              "These process objects are similar to those used in other DS, such as process/flow-shop, except that they do not have a subprocesses property.\n"
@@ -87,23 +74,22 @@
                              "The examples in the DS are from an automotive machine shop, a quintessential example of a job shop.\n"
                              "We only include two unit processes in the example, but a typical machine shop might have about 50.")
    :DS
-   {:DS-id :process/job-shop--unique
-    :unit-processes [{:process-id {:val "hone-cylinder-bores",
-                                   :comment (str "Name processes as you see fit, but make sure there are no duplicate uses of the name as process-id.\n"
+   {:unit-processes [{:process-id {:val "hone-cylinder-bores",
+                                   :comment (str "ITR: Name processes as you see fit, but make sure there are no duplicate uses of the name as process-id.\n"
                                                  "Though there are subprocesses to honing cylinder bores (e.g. fixturing engine block, selecting honing tools, honing, inspection)\n"
                                                  "the interviewees deemed honing cylinder bores a unit process. This is quite reasonable.")}
                       :inputs {:val ["engine block"]
                                :comment "'inputs' is a list of all the raw materials used to make the product."}
                       :outputs {:val [{:item-id "honed engine block",
                                        :quantity {:units "unit" :value-string "1"}}]
-                                :comment (str "Inputs and outputs can either be simple strings like we used with 'engine block', or objects like this, with an 'item-id' and 'quantity'.\n"
+                                :comment (str "ITR: Inputs and outputs can either be simple strings like we used with 'engine block', or objects like this, with an 'item-id' and 'quantity'.\n"
                                               "Use disgression (mindful of the questioning budget) about where you ask for quantities. Start simple and pursue details were the budget allows.")}
                       :resources {:val ["honing machine", "honing tool", "fixture"],
                                   :comment "Resources, unlike inputs, are durable and reusable. Do not ask about quantities of resources; that's a conversation for another interviewer."},
                       :duration {:val {:units "hours", :value-string "2"},
-                                 :comment (str "We use a string for 'value-string' in case interviewees answer it something like 'it varies'.\n"
+                                 :comment (str "ITR: We use a string for 'value-string' in case interviewees answer it something like 'it varies'.\n"
                                                "You might use a comment to describe the context of this value.\n"
-                                               "For example, you could ask the interviewees about different durations for honing a straight 4 cylinder block versus a V8 and use their response\n"
+                                               "FTQ: For example, you could ask the interviewees about different durations for honing a straight 4 cylinder block versus a V8 and use their response\n"
                                                "in a comment to elaborate important considerations about the unit process's duration.")}},
 
                      {:process-id "aluminum-cylinder-head-resurfacing"
@@ -114,35 +100,32 @@
                       :duration {:val {:units "hours", :value-string "2"},
                                  :comment "The value here does not include leak testing, which is treated as a separate unit process that usually follows resurfacing."}}]}})
 
-;;; See if it compiles.
-(when-not (s/valid? :job-shop-u/DS-message job-shop-u)
-  (throw (ex-info "Invalid DS (job-shop--unique)" {})))
+;;; Validate at load time
+(dsu/validate-DS-instructions job-shop-u job-shop-u-DS-schema)
 
+;;; ============================== DS Util Methods ==============================
 (defn completeness-test [_ds] true)
 
-(defmethod ds-valid? :process/job-shop--unique
-  [tag obj]
-  (or (s/valid? ::DS obj)
-      (alog! (str "Invalid DS" tag " " (with-out-str (pprint obj))))))
+(defmethod dsu/ds-combine :process/job-shop-unique
+  [_tag scr ascr]
+  (merge ascr scr))
 
-;;; ------------------------------- checking for completeness ---------------
-(defmethod ds-complete? :process/job-shop--unique
-  [tag pid]
-  (let [ds (-> (pdb/get-ASCR pid tag) dsu/strip-annotations)
+(defmethod dsu/ds-complete? :process/job-shop-unique
+  [tag ascr]
+  (let [ds (dsu/strip-annotations ascr)
         complete? (completeness-test ds)]
-    (alog! (cl-format nil "{:log-comment \"This is the ASCR for ~A  (complete? =  ~A):~%~S\"}"
-                      tag complete? (with-out-str (pprint ds)))
-           {:console? true #_#_:elide-console 130})
+    (log! :info (cl-format nil "{:log-comment \"This is the ASCR for ~A  (complete? =  ~A):~%~S\"}"
+                           tag complete? (with-out-str (pprint ds))))
     complete?))
 
-;;; -------------------- Starting and stopping -------------------------
+;;; ============================== Initialization ==============================
 (defn init-job-shop-u
   []
-  (if (s/valid? :job-shop-u/DS-message job-shop-u)
-    (when-not (sdb/same-DS-instructions? job-shop-u)
-      ;(sutil/update-resources-DS-json! job-shop-u)
-      (sdb/put-DS-instructions! job-shop-u))
-    (throw (ex-info "Invalid DS message (job-shop-u)." {}))))
+  (dsu/validate-DS-instructions job-shop-u job-shop-u-DS-schema)
+  (let [ds-with-schema (assoc job-shop-u :malli-schema-str (str job-shop-u-DS-schema))]
+    (when-not (sdb/same-DS-instructions? ds-with-schema)
+      (log! :info "Updating job-shop-unique DS in system DB.")
+      (sdb/put-DS-instructions! ds-with-schema))))
 
-(defstate job-shop-u-ds
+(defstate ds-mount
   :start (init-job-shop-u))

@@ -95,6 +95,11 @@ what people actually run.
 | `/app` | The repository minus `.dockerignore`d paths, run as `clojure -M -m sched-tbd.main` |
 | `/data/sched-tbd` | `SCHEDTBD_DB`, the system and project Datahike stores (volume `sched-tbd-db`) |
 | `/app/logs` | Agent logs (volume `sched-tbd-logs`). Console logging goes to `docker compose logs`. |
+| `/opt/minizinc/current`, `/opt/or-tools/current` | MiniZinc 2.9.4 with OR-Tools CP-SAT (the default solver) for `mzn_run_model` |
+| `/usr/local/bin/uv`, `python3`, `git` | Python post-processors of solutions; the repositories `edit_deployment` makes (not persisted) |
+
+A third service, `ollama`, serves the embedding model (`nomic-embed-text:v1.5`, pulled on first start into volume
+`ollama-models`) behind `relevant_q_and_a`. Until it is ready, search falls back to word overlap.
 
 `.dockerignore` excludes `env/` (so the dev-only `dev_eval` tool never ships), `test/`, `dbs/`,
 `examples/`, `data/projects/`, `docker/.env` and `data/briefs/arconic-massena.md` (a brief naming a real manufacturer; the other briefs ship). On first start the engine creates a fresh system DB

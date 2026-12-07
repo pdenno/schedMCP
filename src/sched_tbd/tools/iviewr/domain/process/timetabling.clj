@@ -1,109 +1,68 @@
-(ns sched-tbd.iviewr.domain.process.timetabling
+(ns sched-tbd.tools.iviewr.domain.process.timetabling
   "Define a discovery schema and associated methods for timetabling problems."
   (:require
-   [clojure.pprint :refer [cl-format pprint]]
    [clojure.set :as set]
-   [clojure.spec.alpha :as s]
    [mount.core :as mount :refer [defstate]]
-   [sched-tbd.tools.orch.ds-util :as dsu :refer [ds-valid? ds-combine ds-complete?]]
-   [sched-tbd.project-db :as pdb]
+   [sched-tbd.tools.orch.ds-util :as dsu :refer [annotated-schema]]
    [sched-tbd.system-db :as sdb]
-   [sched-tbd.util :as util :refer [log! alog!]]))
+   [sched-tbd.util :as util :refer [log!]]))
 
-(def ^:diag diag (atom nil))
+;;; ============================== Malli Schemas ==============================
+(def quantity-schema
+  [:map
+   [:value-string (annotated-schema :string)]
+   [:units (annotated-schema :string)]
+   [:modifier {:optional true} (annotated-schema :string)]])
 
-;;; ToDo. We need a separate spec repository for each DS, or better naming in order to avoid name collisions.
-;;;       Better naming: for example, preface all namespaces like 'units' with 'tt'. 'tt-units'.
+(def event-constituent-schema
+  [:map
+   [:base-type (annotated-schema :string)]
+   [:constituent-type (annotated-schema :string)]
+   [:quantity {:optional true} (annotated-schema quantity-schema)]])
 
-(s/def :timetabling/DS-message (s/keys :req-un [::interview-objective ::interviewer-agent ::DS ::message-type]))
-(s/def ::DS (s/keys :req-un [::event-types ::timeslots]
-                    :opt-un [::msg-id ::DS-ref ::DS-id]))
-(s/def ::interview-objective string?)
-(s/def ::interviewer-agent keyword?)
-(s/def ::message-type #(= % :DS-INSTRUCTIONS))
-(s/def ::DS-id keyword?)
+(def occurrence-schema
+  [:map
+   [:value-string (annotated-schema :string)]])
 
-;;; (dutil/make-specs ttable/timetabling "timetabling")
-;;; Created Sat May 17 18:55:10 EDT 2025 using develop.dutil/make-spec."
-(s/def ::event-types (s/or :normal :event-types/val :annotated ::annotated-event-types))
-(s/def :event-types/val (s/coll-of ::event-type :kind vector?))
-(s/def ::event-type (s/keys :req-un [::occurrence-assignment ::event-type-id] :opt-un [::periodicity ::event-constituents ::opportunistic?]))
-(s/def ::annotated-event-types (s/keys :req-un [::comment :event-types/val]))
-(s/def ::timeslots (s/or :normal :timeslots/val :annotated ::annotated-timeslots))
-(s/def :timeslots/val (s/coll-of ::timeslot :kind vector?))
-(s/def ::timeslot (s/keys :req-un [::availability ::periods ::ts-type-id]))
-(s/def ::annotated-timeslots (s/keys :req-un [::comment :timeslots/val]))
-(s/def ::availability (s/or :normal :availability/val :annotated ::annotated-availability))
-(s/def :availability/val (s/coll-of string? :kind vector?))
-(s/def ::annotated-availability (s/keys :req-un [::comment :availability/val]))
+(def interval-schema
+  [:map
+   [:value-string (annotated-schema :string)]
+   [:units (annotated-schema :string)]])
 
-;;; We make event-constituents mandatory, and hope the answer is 'none'.
-(s/def ::event-constituents (s/or :normal :event-constituents/val :annotated ::annotated-event-constituents))
-(s/def :event-constituents/val (s/or :normal (s/coll-of ::event-constituent :kind vector?) :none string?))
-(s/def ::event-constituent (s/keys :req-un [::base-type ::constituent-type] :opt-un [::quantity]))
-(s/def ::annotated-event-constituents (s/keys :req-un [::comment :event-constituents/val]))
-(s/def ::event-type-id (s/or :normal :event-type-id/val :annotated ::annotated-event-type-id))
-(s/def :event-type-id/val string?)
-(s/def ::annotated-event-type-id (s/keys :req-un [::comment :event-type-id/val]))
-(s/def ::occurrence-assignment (s/or :normal :occurrence-assignment/val :annotated ::annotated-occurrence-assignment))
-(s/def :occurrence-assignment/val (s/coll-of string? :type vector?))
-(s/def ::annotated-occurrence-assignment (s/keys :req-un [::comment :occurrence-assignment/val]))
-(s/def ::opportunistic? (s/or :normal :opportunistic?/val :annotated ::annotated-opportunistic?))
-(s/def :opportunistic?/val boolean?)
-(s/def ::annotated-opportunistic? (s/keys :req-un [::comment :opportunistic?/val]))
+(def periodicity-map-schema
+  [:map
+   [:occurrences (annotated-schema occurrence-schema)]
+   [:interval (annotated-schema interval-schema)]])
 
-;;; We make periodicity mandatory, and hope the answer is 'none'.
-(s/def ::periodicity (s/or :normal :periodicity/val :annotated ::annotated-periodicity))
-(s/def :periodicity/val (s/or :normal (s/keys :req-un [::occurrences ::interval]) :none string?))
-(s/def ::annotated-periodicity (s/keys :req-un [::comment :periodicity/val]))
-(s/def ::ts-type-id (s/or :normal :ts-type-id/val :annotated ::annotated-ts-type-id))
-(s/def :ts-type-id/val string?)
-(s/def ::annotated-ts-type-id (s/keys :req-un [::comment :ts-type-id/val]))
-(s/def ::base-type (s/or :normal :base-type/val :annotated ::annotated-base-type))
-(s/def :base-type/val string?)
-(s/def ::annotated-base-type (s/keys :req-un [::comment :base-type/val]))
-(s/def ::quantity (s/or :normal :quantity/val :annotated ::annotated-quantity))
-(s/def :quantity/val (s/keys :req-un [::value-string ::units] :opt-un [::modifier]))
-(s/def ::annotated-quantity (s/keys :req-un [::comment :quantity/val]))
-(s/def ::constituent-type (s/or :normal :constituent-type/val :annotated ::annotated-constituent-type))
-(s/def ::modifier (s/or :normal :modifier/val :annotated ::annotated-modifier))
-(s/def :modifier/val string?)
-(s/def ::annotated-modifier (s/keys :req-un [::comment :modifier/val]))
-(s/def :constituent-type/val string?)
-(s/def ::annotated-constituent-type (s/keys :req-un [::comment :constituent-type/val]))
-(s/def ::interval (s/or :normal :interval/val :annotated ::annotated-interval))
-(s/def :interval/val (s/keys :req-un [::value-string ::units]))
-(s/def ::annotated-interval (s/keys :req-un [::comment :interval/val]))
-(s/def ::occurrences (s/or :normal :occurrences/val :annotated ::annotated-occurrences))
-(s/def :occurrences/val (s/keys :req-un [::value-string]))
-(s/def ::annotated-occurrences (s/keys :req-un [::comment :occurrences/val]))
-(s/def ::periods (s/or :normal :periods/val :annotated ::annotated-periods))
-(s/def :periods/val (s/coll-of ::period :kind vector?))
-(s/def ::period string?)
-(s/def ::annotated-periods (s/keys :req-un [::comment :periods/val]))
-(s/def ::units (s/or :normal :units/val :annotated ::annotated-units))
-(s/def :units/val string?)
-(s/def ::annotated-units (s/keys :req-un [::comment :units/val]))
-(s/def ::value-string (s/or :normal :value-string/val :annotated ::annotated-value-string))
-(s/def :value-string/val string?)
-(s/def ::annotated-value-string (s/keys :req-un [::comment :value-string/val]))
-(s/def ::units (s/or :normal :units/val :annotated ::annotated-units))
-(s/def :units/val string?)
-(s/def ::annotated-units (s/keys :req-un [::comment :units/val]))
-(s/def ::value-string (s/or :normal :value-string/val :annotated ::annotated-value-string))
-(s/def :value-string/val string?)
-(s/def ::annotated-value-string (s/keys :req-un [::comment :value-string/val]))
-(s/def ::value-string (s/or :normal :value-string/val :annotated ::annotated-value-string))
-(s/def :value-string/val string?)
-(s/def ::annotated-value-string (s/keys :req-un [::comment :value-string/val]))
+(def event-type-schema
+  [:map
+   [:event-type-id (annotated-schema :string)]
+   [:occurrence-assignment (annotated-schema [:vector :string])]
+   [:opportunistic? {:optional true} (annotated-schema :boolean)]
+   [:event-constituents (annotated-schema [:or :string [:vector event-constituent-schema]])]
+   [:periodicity (annotated-schema [:or :string periodicity-map-schema])]])
 
-;;; ToDo: add a timetabled? property to flow and job shop DS processes ????
-;;; ToDo: Define the enumerations that are being used!
-;;; (s/explain :timetabling/DS-message ttable/timetabling)
+(def period-schema :string)
+
+(def timeslot-schema
+  [:map
+   [:ts-type-id (annotated-schema :string)]
+   [:availability (annotated-schema [:vector :string])]
+   [:periods (annotated-schema [:vector period-schema])]])
+
+(def timetabling-DS-schema
+  [:map {:closed true}
+   [:event-types (annotated-schema [:vector event-type-schema])]
+   [:timeslots [:vector timeslot-schema]]])
+
+;;; ============================== DS Definition ==============================
+(dsu/write-ds-lookup! :process/timetabling)
+
 (def timetabling
-  {:message-type :DS-INSTRUCTIONS
+  {:id :process/timetabling
    :budget-decrement 0.15
-   :interviewer-agent :process
+   :keywords ["timetabling" "event timing"]
+
    :interview-objective
    (str "Whereas most other DS-INSTRUCTIONS in the process interview focus on characterizing the processes by which the interviewees' enterprise produces product or delivers a service,\n"
         "process/timetabling does not. Timetabling is about assigning limited resources, such as classrooms, teachers, or machinery, to events types that will occur in timeslots.\n"
@@ -128,12 +87,12 @@
         "   (2) rules for what constituents can, must, or must not occur together in instances of the Cartesian product, and\n"
         "   (3) how instances of the Cartesian product can be assigned to timeslots.\n"
         "\n"
-        "Be careful in how you define the quantity properties of event-constituent (event-consituent.quantity). These are not about how many of the constituant-type the inteviewees have.\n"
+        "ITR: Be careful in how you define the quantity properties of event-constituent (event-consituent.quantity). These are not about how many of the constituant-type the inteviewees have.\n"
         "The Resource Interviewer is responsible for making that determination, not you.\n"
         "Instead, event-constituent.quantity is about how many of the constituent-type might take part in the event. That quantity might signify the capacity of another constituent of the event type.\n"
         "For example, if a lecture room has capacity for 30 students. The event-constituent.quantity of students could be up to 30, but there is only one lecture room involved in the event type.\n"
         "\n"
-        "You have a choice as to how you communicate back to us in DATA-STRUCTURE-REFINEMENT (DSR) messages: you can accummulate information from interviewing about 'event-types' and 'timeslots'\n"
+        "ITR: You have a choice as to how you communicate back to us in DATA-STRUCTURE-REFINEMENT (DSR) messages: you can accummulate information from interviewing about 'event-types' and 'timeslots'\n"
         "into a single structure, such as shown in the DS example below.\n"
         "Alternatively -- because we have code to combine the several DSRs you return in response to INTERVIEWEES-RESPOND -- you can send back just what you learned from the last few questions.\n"
         "In this arrangement you would minimally be returning an object for which we can navigate event-types.event-type-id or timeslots.ts-type-id and what you provide will overwrite any\n"
@@ -141,8 +100,7 @@
         "The challenge remains, however, that most event-type's occurrence-assignments refer to a timeslot's ts-type-id.\n")
 
    :DS
-   {:DS-id :process/timetabling
-    :event-types {:comment (str "The event-types property is a list of objects that capture\n"
+   {:event-types {:comment (str "The event-types property is a list of objects that capture\n"
                                 "   *  'event-constituents'        : a Cartesian product of constituents in the sense described in the interview objectives, and\n"
                                 "   *  'periodicity'            : (optional) the interval and number of instances in which periodic events of this event type occur.\n"
                                 "   *  'occurrence-assignment'  : a reference to the timeslots in which this event type are allowed to occur. These are typically references to timeslots by means of 'ts-type-id'.\n"
@@ -217,20 +175,10 @@
                  :availability ["Monday", "Tuesday" "Wednesday" "Thursday" "Friday"]
                  :periods ["9:00-11:50" "13:00-15:50"]}]}})
 
-;;; To see if it compiles.
-;;; (s/explain :timetabling/DS-message ttable/timetabling)
-(when-not (s/valid? :timetabling/DS-message timetabling)
-  (throw (ex-info "Invalid DS (timetabling)" {})))
+;;; Validate at load time
+(dsu/validate-DS-instructions timetabling timetabling-DS-schema)
 
-(defmethod ds-valid? :process/timetabling
-  [tag obj]
-  (or (s/valid? ::DS obj)
-      (alog! (str "Invalid DS" tag " " (with-out-str (pprint obj))))))
-
-;;; ------------------------------- combining content from interviewer refinement messages  ---------------
-;;; Collect and combine :process/timetabling ds refinements, favoring recent over earlier versions.
-;;; Interviewer has been instructed that it is okay to do :event-types separate from :timeslots, and in fact, it
-;;; is currently giving things *very piecemeal*, suggesting that I use :ts-type-id and :event-type-id to stitch together the result.
+;;; ============================== DS Util Methods ==============================
 (defn combine
   "Accommodate information from the second argument map into the first argument map,
    returning the modified first argument. We don't do upsert, just insert and replace
@@ -252,40 +200,33 @@
 
 (defmethod dsu/ds-combine :process/timetabling
   [_tag scr ascr]
-  ;; Combine a new SCR with an existing ASCR for timetabling.
-  ;; Timetabling uses the custom combine function to handle timeslots and event types.
-  (let [stripped-scr (dsu/strip-annotations scr)]
-    (if (empty? ascr)
-      stripped-scr
-      (combine ascr stripped-scr))))
+  (if (empty? ascr)
+    scr
+    (combine ascr scr)))
 
-;;; ------------------------------- checking for completeness ---------------
-;;; (-> ttable/timetabling :DS dsu/strip-annotations ttable/completeness-test)
 (defn completeness-test
-  "A timetabling DS is ds-complete? when (conjunctively):
+  "A timetabling ASCR is complete when (conjunctively):
       - there is at least one event-type and all the event types have event-type-id, event-constituents, periodicity, and occurrence-assignment,
       - there is at least one value in timeslots and it has ts-type-id and and spans."
   [ds]
   (and (contains? ds :event-types)
-       (s/valid? ::event-types (:event-types ds))
+       (seq (:event-types ds))
        (contains? ds :timeslots)
-       (s/valid? ::timeslots (:timeslots ds))))
+       (seq (:timeslots ds))))
 
 (defmethod dsu/ds-complete? :process/timetabling
   [_tag ascr]
-  ;; Check if timetabling ASCR is complete
   (let [stripped-ascr (dsu/strip-annotations ascr)]
     (completeness-test stripped-ascr)))
 
-;;; -------------------- Starting and stopping -------------------------
+;;; ============================== Initialization ==============================
 (defn init-timetabling
   []
-  (if (s/valid? :timetabling/DS-message timetabling)
-    (when-not (sdb/same-DS-instructions? timetabling)
-      (log! :info "Updating timetabling in resources and system DB.")
-      ;(sutil/update-resources-DS-json! timetabling)
-      (sdb/put-DS-instructions! timetabling))
-    (throw (ex-info "Invalid DS message (timetabling)." {}))))
+  (dsu/validate-DS-instructions timetabling timetabling-DS-schema)
+  (let [ds-with-schema (assoc timetabling :malli-schema-str (str timetabling-DS-schema))]
+    (when-not (sdb/same-DS-instructions? ds-with-schema)
+      (log! :info "Updating timetabling DS in system DB.")
+      (sdb/put-DS-instructions! ds-with-schema))))
 
-(defstate timetabling-ds
+(defstate ds-mount
   :start (init-timetabling))

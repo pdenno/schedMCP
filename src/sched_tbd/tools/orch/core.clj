@@ -1,15 +1,15 @@
 (ns sched-tbd.tools.orch.core
   "Orchestrator tools for managing Discovery Schema flow"
   (:require
+   [clojure.string :as str]
    [mount.core :refer [defstate]]
    [sched-tbd.mcp-core :as mcore]
    [sched-tbd.mcp-util :as mutil]
    [sched-tbd.tool-system :as tool-system]
    [sched-tbd.project-db :as pdb]
    [sched-tbd.system-db :as sdb]
-   [sched-tbd.util :refer [alog! log!]]
-   [datahike.api :as d]
-   [sched-tbd.sutil :refer [connect-atm]])) ; <================================================= FIX THIS
+   [sched-tbd.tools.orch.ds-util :as dsu]
+   [sched-tbd.util :refer [alog! log!]]))
 
 ;;; Tools are configured by maps {:tool-type <kw>}; the multimethods of sched-tbd.tool-system dispatch on :tool-type.
 (def tool-types
@@ -25,6 +25,9 @@
 (defmethod tool-system/tool-description :get-next-ds [_]
   (str "Get comprehensive Discovery Schema status and data for orchestration decisions. "
        "Returns all available DS with their completion status, ASCRs, and interview objectives. "
+       "A DS marked parametric has an ASCR for each question topic; question_topics lists the topics named so far "
+       "(by the DS that is their source, e.g. resources/warm-up) and which remain. "
+       "Pursue one with orch_start_ds_pursuit (or delegate_DS_interview) giving question_topic. "
        "Use the MCP orchestrator guide to analyze this data and make recommendations."))
 
 ;;; ToDo: Verify that conversation ID is simply one of :process, :data :resource, or :optimality
@@ -75,7 +78,10 @@
                                            (= current-ds ds-id) "active"
                                            :else "not-started")]
                               {:ds_id (tool-system/ds-id->str ds-id)
-                               :status status
+                               :status (if (sdb/DS-parametric? ds-id)
+                                         (if (seq (pdb/get-ASCRs-of-DS pid ds-id :all? true)) "in-progress (parametric)" "not-started")
+                                         status)
+                               :parametric (sdb/DS-parametric? ds-id)
                                :interview_objective (:interview-objective ds-info)
                                :budget_remaining (when ascr (:ascr/budget-left ascr))
                                :ascr_summary (when ascr
@@ -93,6 +99,7 @@
                                    (let [ascr (pdb/get-ASCR pid ds-id)]
                                      [(tool-system/ds-id->str ds-id) (:ascr/dstruct ascr)]))
                                  project-ascrs))
+       :question_topics (dsu/available-question-topics pid)
        :recommendation_needed true
        :orchestrator_guide_available true})
     (catch Exception e
@@ -112,6 +119,7 @@
    :properties {:project_id tool-system/project-id-schema
                 :conversation_id tool-system/conversation-id-schema
                 :ds_id tool-system/ds-id-schema
+                :question_topic tool-system/question-topic-schema
                 :budget {:type "integer"
                          :description "Question budget (optional, default 10)"}}
    :required ["project_id" "conversation_id" "ds_id"]})
@@ -120,33 +128,34 @@
   (tool-system/validate-required-params inputs [:project-id :conversation-id :ds-id]))
 
 (defmethod tool-system/execute-tool :start-ds-pursuit
-  [_tool-config {:keys [project-id conversation-id ds-id budget]}]
+  [_tool-config {:keys [project-id conversation-id ds-id question-topic budget]}]
   (let [pid (keyword project-id)
         cid (keyword conversation-id)
-        ds-id-kw (keyword ds-id)
+        [ds-id-kw ascr-id] (pdb/resolve-ascr-id ds-id question-topic) ; They differ for a parametric DS.
         ds (sdb/get-DS-instructions ds-id-kw)
         budget (or budget 1.0)]
-    (alog! (str "orch_start_ds_pursuit " pid " " cid " " ds-id))
-    (if (= ds "") ; get-DS-instructions returns empty string when not found
+    (alog! (str "orch_start_ds_pursuit " pid " " cid " " ds-id " " question-topic))
+    (cond
+      (= ds "") ; get-DS-instructions returns empty string when not found
       {:error (str "Discovery Schema not found: " ds-id)}
+
+      (and (sdb/DS-parametric? ds-id-kw) (= ascr-id ds-id-kw))
+      {:error (str ds-id " is a parametric DS: give question_topic (orch_get_next_ds lists the question topics).")}
+
+      :else
       (try
-        ;; Set the DS as active for this conversation
-        (pdb/put-active-DS-id pid cid ds-id-kw)
+        ;; Set the DS (the ASCR, for a parametric DS) as active for this conversation
+        (pdb/ensure-conversation! pid cid)
+        (pdb/put-active-DS-id pid cid ascr-id)
 
         ;; Initialize ASCR if it doesn't exist
-        (when-not (pdb/ASCR-exists? pid ds-id-kw)
-          (pdb/init-ASCR! pid ds-id-kw)
-          ;; Set initial budget
-          (let [conn (connect-atm pid)
-                ascr-eid (d/q '[:find ?e .
-                                :in $ ?ds-id
-                                :where [?e :ascr/id ?ds-id]]
-                              @conn ds-id-kw)]
-            (d/transact conn [{:db/id ascr-eid
-                               :ascr/budget-left (double budget)}])))
+        (when-not (pdb/ASCR-exists? pid ascr-id)
+          (pdb/init-ASCR! pid ds-id-kw (when-not (= ascr-id ds-id-kw)
+                                         (or (not-empty question-topic) (second (str/split (name ascr-id) #"--" 2)))))
+          (pdb/put-ASCR-budget-left! pid ascr-id (double budget)))
 
         ;; Return info about the DS
-        {:ds_id (tool-system/ds-id->str ds-id-kw)
+        {:ds_id (tool-system/ds-id->str ascr-id)
          :interview_objective (:interview-objective ds)
          :ds_template (:DS ds) ; The DS structure itself, not nested under EADS
          :budget budget
@@ -185,8 +194,9 @@
       {:error "No active DS to complete"}
       (let [;; Get the current ASCR (which is already up-to-date)
             ascr (pdb/get-ASCR pid active-ds)]
-        ;; Mark ASCR as complete
+        ;; Mark ASCR as complete, then make the claims and SASTs that some DS make of a completed ASCR
         (pdb/mark-ASCR-complete! pid active-ds)
+        (dsu/post-process-ascr! pid active-ds)
         ;; Clear active DS. (Completion is recorded on the ASCR; get-next-ds derives completed DS from ASCRs.)
         (pdb/clear-active-DS-id! pid cid)
         ;; Log final notes if provided
@@ -203,7 +213,9 @@
   "orch_get_progress")
 
 (defmethod tool-system/tool-description :get-progress [_]
-  "Returns overall interview progress including completed Discovery Schemas and current phase.")
+  (str "Returns overall interview progress including completed Discovery Schemas and current phase, "
+       "and the steps that record background tasks (delegate_DS_interview, discuss_with_expert, mzn_run_model with background, "
+       "start_surrogate_expert with website_url): each has a status, pending until it completes or fails."))
 
 (defmethod tool-system/tool-schema :get-progress [_]
   {:type "object"
@@ -217,9 +229,11 @@
   [_tool-config {:keys [project-id]}]
   (try
     (let [pid (keyword project-id)
-          progress (pdb/get-interview-progress pid)]
+          progress (pdb/get-interview-progress pid)
+          steps (try (pdb/get-steps pid) (catch Exception _ nil))] ; Steps are supplementary.
       (alog! (str "orch_get_progress " pid))
-      progress)
+      (cond-> progress
+        (seq steps) (assoc :steps (mapv #(update % :step/timestamp str) steps))))
     (catch Exception e
       (log! :error (str "Error in get-progress: " (.getMessage e)))
       {:error (.getMessage e)})))
@@ -241,6 +255,7 @@
                 :current_active_ds (:current_active_ds result)
                 :current_conversation (:current_conversation result)
                 :project_ASCRs (:project_ASCRs result)
+                :question_topics (:question_topics result)
                 :recommendation_needed (:recommendation_needed result)
                 :orchestrator_guide_available (:orchestrator_guide_available result)})]
      :error false}

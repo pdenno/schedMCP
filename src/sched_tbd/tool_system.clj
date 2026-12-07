@@ -5,7 +5,8 @@
    [clojure.data.json :as json]
    [clojure.string :as str]
    [clojure.tools.logging :as log]
-   [clojure.walk :as walk]))
+   [clojure.walk :as walk]
+   [sched-tbd.system-db :as sdb]))
 
 ;; Core multimethods for tool behavior
 
@@ -65,6 +66,8 @@
    Dispatches on :tool-type."
   :tool-type)
 
+(declare schedtbd-registration-map ported-registration-map)
+
 ;; Function to handle java.util.Map and other collection types before keywordizing
 (defn convert-java-collections
   "Converts Java collection types to their Clojure equivalents recursively."
@@ -95,8 +98,63 @@
              {}
              (keywordize-keys-preserve-underscores params)))
 
+;;; ---------------------- Tools ported from sched6 -----------------------------------------------------
+;;; sched6's tools are written differently from schedTBD's: their inputs keep underscores (:project_id, :ds_id),
+;;; validate-inputs returns {:valid? true} or {:valid? false :error ..} rather than the inputs, and they are
+;;; decoded with Malli. Registering a tool-type with ported-tool! makes registration-map call it that way.
+;;; Unlike in sched6, they take a project_id rather than acting on a server-wide current project.
+(defonce ported-tool-types (atom #{}))
+
+(defn ported-tool!
+  "Declare that the argument tool-types are written in sched6's style."
+  [& tool-types]
+  (swap! ported-tool-types into tool-types))
+
+(def project-id-entry
+  "The Malli map entry for the project_id every ported tool takes."
+  [:project_id {:description "The project ID (e.g. returned from start_surrogate_expert or sur_start_expert)"} :string])
+
+(defn project-pid
+  "The pid named by a ported tool's project_id argument. Throws when there is no such project."
+  [project_id]
+  (let [pid (keyword (str/replace (str project_id) #"^:" ""))]
+    (if (some #{pid} (sdb/list-projects))
+      pid
+      (throw (ex-info (str "No such project: " project_id) {:error-details "Use an existing project's ID."})))))
+
+(defn ported-registration-map
+  [tool-config]
+  {:name (tool-name tool-config)
+   :id (tool-id tool-config)
+   :description (tool-description tool-config)
+   :schema (tool-schema tool-config)
+   :tool-fn (fn [_exchange params callback]
+              (try
+                (let [params (keywordize-keys-preserve-underscores params)
+                      {:keys [valid? error]} (validate-inputs tool-config params)
+                      _ (when-not valid?
+                          (throw (ex-info "Validation failed" {:error-details error})))
+                      result (execute-tool tool-config params)
+                      formatted (format-results tool-config result)]
+                  (callback (:result formatted) (:error formatted)))
+                (catch Exception e
+                  (if (:error-details (ex-data e))
+                    (log/warn (str (ex-message e) ": " (:error-details (ex-data e))))
+                    (log/error e))
+                  (let [data (ex-data e)]
+                    (callback (cond-> [(or (ex-message e) "Unknown error")]
+                                (:error-details data) (into (if (sequential? (:error-details data))
+                                                              (:error-details data)
+                                                              [(str (:error-details data))])))
+                              true)))))})
+
 ;; Default implementation for registration-map
 (defmethod registration-map :default [tool-config]
+  (if (contains? @ported-tool-types (:tool-type tool-config))
+    (ported-registration-map tool-config)
+    (schedtbd-registration-map tool-config)))
+
+(defn schedtbd-registration-map [tool-config]
   {:name (tool-name tool-config)
    :id (tool-id tool-config)
    :description (tool-description tool-config)
@@ -150,7 +208,11 @@
 
 (def ds-id-schema
   {:type "string"
-   :description "Discovery Schema ID (e.g., 'process/warm-up-with-challenges')"})
+   :description "Discovery Schema ID (e.g., 'process/warm-up'), or the ASCR ID of a parametric DS (e.g., 'resources/basic-inventory--forklifts')"})
+
+(def question-topic-schema
+  {:type "string"
+   :description "For a parametric DS (e.g. resources/basic-inventory), the question topic its ASCR is about, e.g. 'forklifts' (orch_get_next_ds lists them). Omit for other DS."})
 
 ;;; Stuff particularly for sched-tbd
 (defn validate-required-params
